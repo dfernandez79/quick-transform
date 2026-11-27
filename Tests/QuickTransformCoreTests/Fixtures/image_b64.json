@@ -1,0 +1,5 @@
+{
+  "created": 1764000000,
+  "data": [ { "b64_json": "iVBORw0KGgo=", "media_type": "image/png" } ],
+  "usage": { "prompt_tokens": 10, "completion_tokens": 0, "total_tokens": 10, "cost": 0.04 }
+}

@@ -1,0 +1,209 @@
+import AppKit
+import Observation
+import QuickTransformCore
+import SwiftUI
+
+enum PillState: Equatable {
+    case hidden
+    case running(name: String, startedAt: Date)
+    case success(String)
+    case notice(String)
+    case error(String, recordID: UUID?)
+}
+
+@MainActor
+@Observable
+final class PillModel {
+    var state: PillState = .hidden
+    var busyPulse = 0
+    var hovering = false
+    var hasLastResult = false
+    var thumbnail: NSImage?
+
+    var onCancel: () -> Void = {}
+    var onRetry: () -> Void = {}
+    var onDismiss: () -> Void = {}
+    var onLog: (UUID?) -> Void = { _ in }
+    var onCopyLast: () -> Void = {}
+}
+
+/// The floating feedback capsule (design §3.3).
+@MainActor
+final class PillController {
+    let model = PillModel()
+    private let panel = NonActivatingPanel()
+    private let host: FirstMouseHostingView<PillView>
+    private var fadeTask: Task<Void, Never>?
+    var position: () -> PillPosition = { .topCenter }
+    var caretRect: () -> CGRect? = { nil }
+
+    init() {
+        host = FirstMouseHostingView(rootView: PillView(model: model))
+        host.sizingOptions = [.intrinsicContentSize]
+        panel.contentView = host
+        host.onHover = { [weak self] inside in
+            guard let self else { return }
+            self.model.hovering = inside
+            if !inside, case .notice = self.model.state { self.scheduleFade(after: .seconds(1.5)) }
+            if inside { self.fadeTask?.cancel() }
+        }
+    }
+
+    func showRunning(_ name: String) {
+        model.thumbnail = nil
+        set(.running(name: name, startedAt: Date()))
+    }
+
+    func showSuccess(_ message: String, thumbnail: NSImage? = nil) {
+        model.thumbnail = thumbnail
+        set(.success(message))
+        scheduleFade(after: thumbnail == nil ? .milliseconds(1200) : .seconds(2.5))
+    }
+
+    func showNotice(_ message: String) {
+        set(.notice(message))
+        scheduleFade(after: .seconds(4))
+    }
+
+    func showError(_ message: String, recordID: UUID?) {
+        model.thumbnail = nil
+        set(.error(message, recordID: recordID))
+    }
+
+    func pulseBusy() {
+        model.busyPulse += 1
+        NSAccessibility.post(element: host, notification: .announcementRequested,
+                             userInfo: [.announcement: "Busy. Cancel the current run first.", .priority: NSAccessibilityPriorityLevel.high.rawValue])
+    }
+
+    func hide() {
+        fadeTask?.cancel()
+        model.state = .hidden
+        panel.orderOut(nil)
+    }
+
+    private func set(_ state: PillState) {
+        fadeTask?.cancel()
+        model.state = state
+        layout()
+        panel.orderFrontRegardless()
+    }
+
+    private func scheduleFade(after delay: Duration) {
+        fadeTask?.cancel()
+        fadeTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled else { return }
+            if self.model.hovering { return }
+            self.hide()
+        }
+    }
+
+    func layout() {
+        host.layoutSubtreeIfNeeded()
+        let size = host.fittingSize
+        let caret = caretRect()
+        let screen = ScreenPlacement.screen(containing: caret.map { CGPoint(x: $0.midX, y: $0.midY) })
+        let v = screen.visibleFrame
+        var origin: CGPoint
+        switch position() {
+        case .topCenter:
+            origin = CGPoint(x: v.midX - size.width / 2, y: v.maxY - size.height - 12)
+        case .bottomCenter:
+            origin = CGPoint(x: v.midX - size.width / 2, y: v.minY + 24)
+        case .nearCaret:
+            if let caret {
+                origin = CGPoint(x: caret.minX, y: caret.minY - size.height - 8)
+            } else {
+                origin = CGPoint(x: v.midX - size.width / 2, y: v.maxY - size.height - 12)
+            }
+        }
+        panel.setFrame(ScreenPlacement.clamp(NSRect(origin: origin, size: size), to: screen), display: true)
+    }
+}
+
+struct PillView: View {
+    @Bindable var model: PillModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
+    var body: some View {
+        content
+            .font(.system(size: 13, weight: .medium))
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(borderColor, lineWidth: pulse ? 2 : 0.5))
+            .scaleEffect(pulse && !reduceMotion ? 1.06 : 1)
+            .padding(6)
+            .fixedSize()
+            .onChange(of: model.busyPulse) {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { pulse = true }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(450))
+                    withAnimation(reduceMotion ? nil : .easeIn(duration: 0.2)) { pulse = false }
+                }
+            }
+            .accessibilityElement(children: .contain)
+    }
+
+    private var borderColor: Color {
+        if pulse { return .orange }
+        if case .error = model.state { return .red.opacity(0.6) }
+        return .primary.opacity(0.15)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch model.state {
+        case .hidden:
+            EmptyView()
+        case .running(let name, let startedAt):
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("\(name)…")
+                TimelineView(.periodic(from: startedAt, by: 1)) { ctx in
+                    Text("\(Int(ctx.date.timeIntervalSince(startedAt)))s")
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+                if model.busyPulse > 0, pulse {
+                    Text("Busy").foregroundStyle(.orange)
+                }
+                Button(action: model.onCancel) { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Cancel")
+                    .accessibilityLabel("Cancel \(name)")
+            }
+            .accessibilityLabel("Running \(name)")
+        case .success(let message):
+            HStack(spacing: 8) {
+                if let thumb = model.thumbnail {
+                    Image(nsImage: thumb).resizable().aspectRatio(contentMode: .fit).frame(height: 40).clipShape(RoundedRectangle(cornerRadius: 4))
+                }
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                Text(message)
+            }
+            .accessibilityElement(children: .combine)
+        case .notice(let message):
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle.fill").foregroundStyle(.blue)
+                Text(message)
+                if model.hovering, model.hasLastResult {
+                    Button("Copy result", action: model.onCopyLast).buttonStyle(.link)
+                }
+            }
+            .accessibilityElement(children: .combine)
+        case .error(let message, let recordID):
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
+                Text(message).lineLimit(2).frame(maxWidth: 360, alignment: .leading)
+                Divider().frame(height: 14)
+                Button("Log") { model.onLog(recordID) }.buttonStyle(.link)
+                Button("Retry", action: model.onRetry).buttonStyle(.link)
+                Button("Dismiss", action: model.onDismiss).buttonStyle(.link)
+            }
+            .accessibilityLabel("Error: \(message)")
+        }
+    }
+}

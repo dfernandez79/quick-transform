@@ -1,0 +1,55 @@
+# Quick Transform
+
+Quick Transform is a macOS menu-bar app. Select text in any app and press a global shortcut. A command (usually an AI prompt) runs on the selection while a small pill shows progress, and then the result either replaces the selection or goes to the clipboard. Several commands can share one shortcut: a numbered chooser appears, and `shortcut` then `2` runs the second command directly.
+
+See [docs/design.md](docs/design.md) and [docs/plan.md](docs/plan.md).
+
+## Requirements
+
+- macOS 26 or later (Foundation Models), with Apple Intelligence enabled for the on-device model.
+- Full Xcode 26 or later for building. The Command Line Tools alone are not enough.
+- An OpenRouter API key (optional) for OpenRouter models and image generation.
+
+## Build and run
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+swift test                    # Core unit tests
+scripts/bundle.sh             # builds and signs build/Quick Transform.app
+open "build/Quick Transform.app"
+```
+
+On first launch the app asks for Accessibility access. It seeds `~/Library/Application Support/QuickTransform/config.json` with four on-device starter commands, all on `⌃⌥⇧⌘\`.
+
+`scripts/bundle.sh` signs with the Apple Development certificate set in the script, so the Accessibility grant survives rebuilds. To use another certificate, set `SIGN_IDENTITY=<sha1>`. Use `SIGN_IDENTITY=-` for ad-hoc signing, but then the Accessibility grant resets on every build.
+
+## Where it differs from the plan
+
+- **SwiftPM, not an Xcode project.** One `Package.swift` defines the `QuickTransformCore` library, the `QuickTransform` executable and the tests. `scripts/bundle.sh` assembles the `.app` with `LSUIElement` and a hardened-runtime signature. This avoids hand-maintaining a `.pbxproj`. You can still open `Package.swift` in Xcode.
+- **OpenRouter images use `POST /api/v1/images`.** The current OpenRouter image-generation guide documents that endpoint, not chat-completion `modalities` and `message.images`. The design (§9.2) predates this.
+- **Settings, Log and Onboarding are AppKit windows hosting SwiftUI**, not a SwiftUI `Settings` scene. That lets the error pill and the menu open them directly from an agent app.
+- **The attribution header is `X-OpenRouter-Title`** (with `X-Title` for backwards compatibility). `HTTP-Referer` is left out, because the app has no website to point at.
+
+## Config file
+
+The config file is plain JSON, and the app reloads it when it changes on disk. A minimal command:
+
+```json
+{
+  "version": 1,
+  "commands": [
+    {
+      "name": "Shout",
+      "shortcut": { "keyCode": 42, "modifiers": ["control", "option", "shift", "command"], "key": "\\" },
+      "action": { "type": "prompt", "provider": "appleOnDevice", "template": "Rewrite in capitals:\n\n{{selection}}" }
+    }
+  ]
+}
+```
+
+- **Placeholders:** `{{selection}}`, `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{before}}`, `{{after}}`, `{{date}}`. Each context placeholder needs its option turned on under `"context"`.
+- **Secrets:** API keys are kept in the Keychain, never in this file.
+
+## Status
+
+The Core logic is unit tested (`swift test`). The app runs. In TextEdit, capture, paste-replace with a one-step undo, and clipboard restore all work. Safari page text correctly falls back to the clipboard, and the chooser's fast path works. The rest of the Phase 1 app matrix is still open: see [docs/app-matrix.md](docs/app-matrix.md).

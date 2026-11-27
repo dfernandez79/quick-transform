@@ -1,0 +1,314 @@
+import Foundation
+
+// MARK: - Settings
+
+public enum PillPosition: String, Codable, Sendable, CaseIterable {
+    case topCenter, nearCaret, bottomCenter
+}
+
+public enum ReadMethod: String, Codable, Sendable, CaseIterable {
+    /// AX read, falling back to ⌘C.
+    case auto
+    /// Always ⌘C.
+    case copy
+}
+
+public enum WriteMethod: String, Codable, Sendable, CaseIterable {
+    case paste
+    case axWrite
+}
+
+/// Per-app quirks keyed by bundle id (design §5.1).
+public struct AppOverride: Codable, Sendable, Equatable {
+    public var preferCopy: Bool
+    public var writeMethod: WriteMethod?
+    public var copyTimeoutMs: Int?
+    /// Never replace in this app; always use the clipboard (terminals).
+    public var clipboardOnly: Bool
+
+    public init(preferCopy: Bool = false, writeMethod: WriteMethod? = nil, copyTimeoutMs: Int? = nil, clipboardOnly: Bool = false) {
+        self.preferCopy = preferCopy
+        self.writeMethod = writeMethod
+        self.copyTimeoutMs = copyTimeoutMs
+        self.clipboardOnly = clipboardOnly
+    }
+
+    enum CodingKeys: String, CodingKey { case preferCopy, writeMethod, copyTimeoutMs, clipboardOnly }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        preferCopy = try c.decodeIfPresent(Bool.self, forKey: .preferCopy) ?? false
+        writeMethod = try c.decodeIfPresent(WriteMethod.self, forKey: .writeMethod)
+        copyTimeoutMs = try c.decodeIfPresent(Int.self, forKey: .copyTimeoutMs)
+        clipboardOnly = try c.decodeIfPresent(Bool.self, forKey: .clipboardOnly) ?? false
+    }
+}
+
+public struct AppSettings: Codable, Sendable, Equatable {
+    public var pillPosition: PillPosition
+    public var defaultReadMethod: ReadMethod
+    public var defaultWriteMethod: WriteMethod
+    public var copyTimeoutMs: Int
+    public var pasteRestoreDelayMs: Int
+    public var modifierReleaseTimeoutMs: Int
+    public var appOverrides: [String: AppOverride]
+    public var keepFullTextInLog: Bool
+    public var saveImagesToDownloads: Bool
+    public var shortcutsPaused: Bool
+
+    public init(pillPosition: PillPosition = .topCenter, defaultReadMethod: ReadMethod = .auto,
+                defaultWriteMethod: WriteMethod = .paste, copyTimeoutMs: Int = 400,
+                pasteRestoreDelayMs: Int = 300, modifierReleaseTimeoutMs: Int = 500,
+                appOverrides: [String: AppOverride] = AppSettings.builtInOverrides,
+                keepFullTextInLog: Bool = false, saveImagesToDownloads: Bool = false,
+                shortcutsPaused: Bool = false) {
+        self.pillPosition = pillPosition
+        self.defaultReadMethod = defaultReadMethod
+        self.defaultWriteMethod = defaultWriteMethod
+        self.copyTimeoutMs = copyTimeoutMs
+        self.pasteRestoreDelayMs = pasteRestoreDelayMs
+        self.modifierReleaseTimeoutMs = modifierReleaseTimeoutMs
+        self.appOverrides = appOverrides
+        self.keepFullTextInLog = keepFullTextInLog
+        self.saveImagesToDownloads = saveImagesToDownloads
+        self.shortcutsPaused = shortcutsPaused
+    }
+
+    /// Terminal emulators are clipboard-only: pasting multi-line output into
+    /// them can execute it (design §5.3). Other app quirks are to be filled in
+    /// from the Phase 1 app matrix.
+    public static let builtInOverrides: [String: AppOverride] = {
+        let terminals = [
+            "com.apple.Terminal",
+            "com.googlecode.iterm2",
+            "com.mitchellh.ghostty",
+            "dev.warp.Warp-Stable",
+            "net.kovidgoyal.kitty",
+            "io.alacritty",
+            "org.alacritty",
+            "com.github.wez.wezterm",
+            "co.zeit.hyper",
+        ]
+        return Dictionary(uniqueKeysWithValues: terminals.map { ($0, AppOverride(clipboardOnly: true)) })
+    }()
+
+    public func override(for bundleID: String?) -> AppOverride? {
+        guard let bundleID else { return nil }
+        return appOverrides[bundleID]
+    }
+
+    public func isClipboardOnly(_ bundleID: String?) -> Bool {
+        override(for: bundleID)?.clipboardOnly ?? false
+    }
+
+    public func readMethod(for bundleID: String?) -> ReadMethod {
+        override(for: bundleID)?.preferCopy == true ? .copy : defaultReadMethod
+    }
+
+    public func writeMethod(for bundleID: String?) -> WriteMethod {
+        override(for: bundleID)?.writeMethod ?? defaultWriteMethod
+    }
+
+    public func copyTimeout(for bundleID: String?) -> Int {
+        override(for: bundleID)?.copyTimeoutMs ?? copyTimeoutMs
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case pillPosition, defaultReadMethod, defaultWriteMethod, copyTimeoutMs, pasteRestoreDelayMs,
+             modifierReleaseTimeoutMs, appOverrides, keepFullTextInLog, saveImagesToDownloads, shortcutsPaused
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = AppSettings()
+        pillPosition = try c.decodeIfPresent(PillPosition.self, forKey: .pillPosition) ?? d.pillPosition
+        defaultReadMethod = try c.decodeIfPresent(ReadMethod.self, forKey: .defaultReadMethod) ?? d.defaultReadMethod
+        defaultWriteMethod = try c.decodeIfPresent(WriteMethod.self, forKey: .defaultWriteMethod) ?? d.defaultWriteMethod
+        copyTimeoutMs = try c.decodeIfPresent(Int.self, forKey: .copyTimeoutMs) ?? d.copyTimeoutMs
+        pasteRestoreDelayMs = try c.decodeIfPresent(Int.self, forKey: .pasteRestoreDelayMs) ?? d.pasteRestoreDelayMs
+        modifierReleaseTimeoutMs = try c.decodeIfPresent(Int.self, forKey: .modifierReleaseTimeoutMs) ?? d.modifierReleaseTimeoutMs
+        appOverrides = try c.decodeIfPresent([String: AppOverride].self, forKey: .appOverrides) ?? d.appOverrides
+        keepFullTextInLog = try c.decodeIfPresent(Bool.self, forKey: .keepFullTextInLog) ?? false
+        saveImagesToDownloads = try c.decodeIfPresent(Bool.self, forKey: .saveImagesToDownloads) ?? false
+        shortcutsPaused = try c.decodeIfPresent(Bool.self, forKey: .shortcutsPaused) ?? false
+    }
+}
+
+// MARK: - Config file
+
+public struct Config: Codable, Sendable, Equatable {
+    public static let currentVersion = 1
+
+    public var version: Int
+    public var commands: [Command]
+    public var settings: AppSettings
+
+    public init(version: Int = Config.currentVersion, commands: [Command], settings: AppSettings = AppSettings()) {
+        self.version = version
+        self.commands = commands
+        self.settings = settings
+    }
+
+    enum CodingKeys: String, CodingKey { case version, commands, settings }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? Config.currentVersion
+        commands = try c.decodeIfPresent([Command].self, forKey: .commands) ?? []
+        settings = try c.decodeIfPresent(AppSettings.self, forKey: .settings) ?? AppSettings()
+    }
+
+    /// Commands that share each shortcut, enabled only, in digit order.
+    public var groups: [KeyCombo: [Command]] {
+        CommandGroups.build(commands)
+    }
+
+    public static let starter = Config(commands: StarterCommands.all)
+}
+
+public enum CommandGroups {
+    public static func build(_ commands: [Command]) -> [KeyCombo: [Command]] {
+        var result: [KeyCombo: [Command]] = [:]
+        for command in commands where command.enabled {
+            guard let combo = command.shortcut else { continue }
+            result[combo, default: []].append(command)
+        }
+        for key in result.keys {
+            result[key] = result[key]!.enumerated()
+                .sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }
+                .map(\.element)
+        }
+        return result
+    }
+
+    /// Rewrites `order` so the commands in each group are numbered 0…n-1 in
+    /// the given sequence. Used after a drag-to-reorder.
+    public static func renumber(_ commands: inout [Command]) {
+        var next: [KeyCombo?: Int] = [:]
+        for i in commands.indices {
+            let key = commands[i].shortcut
+            commands[i].order = next[key, default: 0]
+            next[key, default: 0] += 1
+        }
+    }
+}
+
+// MARK: - Encoding, decoding, migration
+
+public enum ConfigError: Error, Equatable, LocalizedError {
+    case newerVersion(found: Int, supported: Int)
+    case invalidJSON(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .newerVersion(let found, let supported):
+            "config.json is version \(found), but this app reads up to version \(supported). Update Quick Transform."
+        case .invalidJSON(let message):
+            "config.json could not be read: \(message)"
+        }
+    }
+}
+
+public struct ConfigCodec: Sendable {
+    /// A migration upgrades a raw JSON object from `version` to `version + 1`.
+    public typealias Migration = @Sendable (inout [String: Any]) throws -> Void
+
+    public var currentVersion: Int
+    /// Keyed by the version it migrates *from*.
+    public var migrations: [Int: Migration]
+
+    public init(currentVersion: Int = Config.currentVersion, migrations: [Int: Migration] = ConfigCodec.builtInMigrations) {
+        self.currentVersion = currentVersion
+        self.migrations = migrations
+    }
+
+    /// v1 is the first released format, so there is nothing to migrate yet.
+    public static let builtInMigrations: [Int: Migration] = [:]
+
+    public static let standard = ConfigCodec()
+
+    public func decode(_ data: Data) throws -> Config {
+        let object: Any
+        do {
+            object = try JSONSerialization.jsonObject(with: data)
+        } catch {
+            throw ConfigError.invalidJSON(error.localizedDescription)
+        }
+        guard var dict = object as? [String: Any] else {
+            throw ConfigError.invalidJSON("The top level must be an object.")
+        }
+        var version = (dict["version"] as? Int) ?? currentVersion
+        if version > currentVersion {
+            throw ConfigError.newerVersion(found: version, supported: currentVersion)
+        }
+        while version < currentVersion {
+            guard let migration = migrations[version] else {
+                throw ConfigError.invalidJSON("No migration from version \(version).")
+            }
+            try migration(&dict)
+            version += 1
+            dict["version"] = version
+        }
+        let migrated = try JSONSerialization.data(withJSONObject: dict)
+        do {
+            return try JSONDecoder().decode(Config.self, from: migrated)
+        } catch let error as DecodingError {
+            throw ConfigError.invalidJSON(Self.describe(error))
+        }
+    }
+
+    public func encode(_ config: Config) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        var data = try encoder.encode(config)
+        data.append(0x0A)
+        return data
+    }
+
+    static func describe(_ error: DecodingError) -> String {
+        func path(_ ctx: DecodingError.Context) -> String {
+            ctx.codingPath.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined()
+        }
+        switch error {
+        case .keyNotFound(let key, let ctx): return "missing \"\(key.stringValue)\" at \(path(ctx).isEmpty ? "top level" : path(ctx))"
+        case .typeMismatch(_, let ctx), .valueNotFound(_, let ctx), .dataCorrupted(let ctx):
+            return "\(ctx.debugDescription) (at \(path(ctx)))"
+        @unknown default: return "\(error)"
+        }
+    }
+}
+
+/// Reads and writes config.json. Watching for external edits lives in the app.
+public struct ConfigFile: Sendable {
+    public let url: URL
+    public var codec: ConfigCodec
+
+    public init(url: URL, codec: ConfigCodec = .standard) {
+        self.url = url
+        self.codec = codec
+    }
+
+    public static var defaultDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("QuickTransform", isDirectory: true)
+    }
+
+    public static var `default`: ConfigFile {
+        ConfigFile(url: defaultDirectory.appendingPathComponent("config.json"))
+    }
+
+    /// Loads the config, seeding the starter commands when the file does not exist.
+    public func loadOrSeed() throws -> Config {
+        if FileManager.default.fileExists(atPath: url.path) {
+            return try codec.decode(Data(contentsOf: url))
+        }
+        let config = Config.starter
+        try save(config)
+        return config
+    }
+
+    public func save(_ config: Config) throws {
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try codec.encode(config).write(to: url, options: .atomic)
+    }
+}

@@ -13,6 +13,8 @@ final class RunCoordinator {
     /// Debug options (plan Phases 1–2): fake provider with a 2 s delay, forced errors.
     var debugFakeProvider = false
     var debugForceError = false
+    /// How long the fake provider waits. `--fake-provider=<ms>` sets it at launch.
+    @ObservationIgnored var debugFakeDelay: Duration = .seconds(2)
 
     @ObservationIgnored let store: ConfigStore
     @ObservationIgnored let runLog: RunLog
@@ -175,6 +177,9 @@ final class RunCoordinator {
             let message = error.localizedDescription
             var rec = newRecord(for: group.first)
             rec.errorMessage = message
+            if selection.lastSkippedCopy {
+                rec.errorDetail = "AX reported an empty selection, so ⌘C was not tried."
+            }
             rec.finishedAt = Date()
             record = rec
             runLog.upsert(rec)
@@ -276,7 +281,7 @@ final class RunCoordinator {
 
     private func providerFor(_ id: ProviderID) -> any ModelProvider {
         if debugFakeProvider || debugForceError {
-            return FakeProvider(id: id, delay: .seconds(2),
+            return FakeProvider(id: id, delay: debugFakeDelay,
                                 behavior: debugForceError ? .fail(.modelError("Forced error (debug)")) : .uppercase)
         }
         switch id {

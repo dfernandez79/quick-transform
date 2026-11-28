@@ -36,10 +36,50 @@ These must fall back to the clipboard and show a notice. Nothing may be pasted i
 - [ ] Full-screen app: the pill and the chooser appear over it.
 - [ ] Multiple Spaces: the pill appears on the active Space.
 - [x] Chooser: shortcut followed quickly by `2` runs command 2, and the chooser never flashes.
-- [ ] Chooser: a digit typed during capture never reaches the target app.
-- [ ] Chooser: Esc leaves the target focused, with its selection intact.
-- [ ] The event tap is removed after the chooser closes. (`log stream --predicate 'subsystem == "app.quicktransform"'`, and check that typing is normal.)
-- [ ] Does the active event tap need **Input Monitoring** as well as Accessibility on macOS 26/27? Record the answer: ______
+- [x] Chooser: a digit typed during capture never reaches the target app. (VM run)
+- [x] Chooser: Esc leaves the target focused, with its selection intact. (VM run)
+- [x] The event tap is removed after the chooser closes. (VM run)
+- [ ] Does the active event tap need **Input Monitoring** as well as Accessibility? On macOS 27.2 (VM run, 2026-11-27) the chooser's tap worked with only Accessibility explicitly granted. The Input Monitoring status itself was not read back, and macOS 26 is not checked yet.
+
+## Automated VM results
+
+`scripts/vm-test.sh` runs `Sources/QTHarness` in a throwaway clone of a Tart VM, with the fake provider. Each run's full table is in `build/results/results.md`. Record summaries here with the guest macOS version and the date. Visual checks, and apps that need an account (Slack, Mail, Pages, Xcode), are not covered.
+
+### 2026-11-27 · macOS 27.2 (26B123) guest · fake provider · 28 passed, 0 failed
+
+Image: `ghcr.io/cirruslabs/macos-golden-gate-base`. Command: `scripts/vm-test.sh run`. "Pass" means three things: the selected word was replaced, one ⌘Z restored the original, and the clipboard held its earlier contents afterwards.
+
+| App | AX read | ⌘C read | Paste write | AX write | One ⌘Z | Clipboard restored |
+|---|---|---|---|---|---|---|
+| TextEdit | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Notes | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Safari `<textarea>` | ✅ | ✅ | ✅ | ⚠️ falls back to paste | ✅ | ✅ |
+| Safari contenteditable | ✅ | ✅ | ✅ | ⚠️ falls back to paste | ✅ | ✅ |
+| Chrome `<textarea>` | ✅ | ✅ | ✅ | ⚠️ falls back to paste | ✅ | ✅ |
+| Chrome contenteditable | ✅ | ✅ | ✅ | ⚠️ falls back to paste | ✅ | ✅ |
+| VS Code | ✅ | ✅ | ✅ | ⚠️ falls back to paste | ✅ | ✅ |
+
+"Falls back to paste" means Quick Transform's AX write did not verify, so it pasted instead. The result was still correct.
+
+| Read-only app | Result |
+|---|---|
+| Safari page text | ✅ clipboard fallback; page unchanged (captured with ⌘C) |
+| Preview (PDF) | ✅ clipboard fallback (AX can't read Preview's content to confirm it is unchanged) |
+| Terminal | ✅ clipboard fallback; terminal content unchanged, so nothing was pasted |
+
+Chooser (TextEdit):
+- ✅ The shortcut followed by `2` within 30 ms runs command 2, and no digit is inserted.
+- ✅ With ⌘C capture forced, a `2` typed while capture is still running is buffered and runs command 2. It never reaches TextEdit.
+- ✅ `⌃⌥⇧⌘3` with the modifiers still held runs command 3.
+- ✅ ↓ then Return runs command 2.
+- ✅ Esc cancels with no run, and the selection stays intact.
+- ✅ After every chooser case (run or cancel), Quick Transform holds no event tap (checked with `CGGetEventTapList`). After Esc, typing reaches the app.
+
+Notes:
+- **Phase 1 gate: not met yet.** The gate needs replace to work in 8 of the 9 editable apps. This run covers 5 of them (TextEdit, Notes, Safari, Chrome, VS Code), so at least 3 of Mail, Slack, Xcode and Pages still have to pass by hand.
+- The chooser's event tap worked with only Accessibility explicitly granted to both apps. Input Monitoring status was not read back.
+- **Open app-side issue.** One cold-launch run of VS Code, before the harness had a warm-up step, reported "No text selected" on the default path, although the harness had just confirmed the selection with ⌘C. It did not happen again. The likely cause is Quick Transform's rule of not trying ⌘C when AX reports an empty selection: Electron may briefly report an empty selection while its tree builds. The run log now records "AX reported an empty selection, so ⌘C was not tried" when that rule fires.
+- Not covered: Slack, Mail and Pages (they need an account or a purchase), Xcode, and the visual checks (full-screen, Spaces, whether the chooser flashes).
 
 ## Per-app quirk defaults
 

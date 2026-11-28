@@ -17,6 +17,7 @@ export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 - Build and sign the .app: `scripts/bundle.sh [debug|release]`. The output is `build/Quick Transform.app`.
 - Run: `open "build/Quick Transform.app"`
 - Logs: `log stream --predicate 'subsystem == "app.quicktransform"'`
+- Phase 1 matrix in a Tart VM: `scripts/vm-prepare.sh` (one-time; needs the user to grant Accessibility in the VM window, then `--done`), then `scripts/vm-test.sh [probe|run] [--window] [--only <target>]`. Results go to `build/results/`. `vm-test.sh` exits non-zero unless every case passes. `vm-prepare.sh` has not been run end to end: its steps were done by hand the first time.
 
 Signing uses the Apple Development certificate by SHA-1 (`06BF11A3…`, set in `scripts/bundle.sh`). Sign by SHA-1, never by name: an old certificate with the same name was revoked, and macOS treats apps signed with a revoked certificate as malware. A stable signature keeps the Accessibility grant across rebuilds.
 
@@ -35,4 +36,4 @@ Signing uses the Apple Development certificate by SHA-1 (`06BF11A3…`, set in `
 
 - config.json is the source of truth for commands and shortcuts. Keep its JSON hand-editable: every field has a default, the action uses a `"type"` discriminator, and durations are written in seconds.
 - Secrets live only in the Keychain.
-- Never post synthetic keystrokes or fire the hotkey as an automated "test" in the user's session.
+- Never post synthetic keystrokes or fire the hotkey as an automated "test" in the user's session. The harness (`Sources/QTHarness`) refuses to run outside a VM; never pass it `--allow-host` on the user's Mac without asking.

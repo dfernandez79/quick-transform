@@ -88,6 +88,7 @@ final class AppModel {
     }
 
     func start() {
+        applyLaunchArguments(ProcessInfo.processInfo.arguments)
         store.startWatching()
         registerHotkeys()
         startPermissionPolling()
@@ -98,6 +99,17 @@ final class AppModel {
             if hasOpenRouterKey {
                 await catalog.refreshIfStale()
                 coordinator.catalogSupportsReasoning = catalog.reasoningLookup()
+            }
+        }
+    }
+
+    /// `--fake-provider` or `--fake-provider=<ms>`: use the uppercase fake
+    /// provider, for the test harness (Tools/QTHarness) and demos.
+    private func applyLaunchArguments(_ args: [String]) {
+        for arg in args where arg.hasPrefix("--fake-provider") {
+            coordinator.debugFakeProvider = true
+            if let eq = arg.firstIndex(of: "="), let ms = Int(arg[arg.index(after: eq)...]) {
+                coordinator.debugFakeDelay = .milliseconds(ms)
             }
         }
     }

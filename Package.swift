@@ -23,6 +23,13 @@ let package = Package(
                 .linkedFramework("FoundationModels"),
             ]
         ),
+        // Phase 1 test harness. Runs inside a test VM only (see scripts/vm-test.sh).
+        .executableTarget(
+            name: "QTHarness",
+            dependencies: ["QuickTransformCore"],
+            swiftSettings: [.swiftLanguageMode(.v6)],
+            linkerSettings: [.linkedFramework("ApplicationServices"), .linkedFramework("AppKit")]
+        ),
         .testTarget(
             name: "QuickTransformCoreTests",
             dependencies: ["QuickTransformCore"],

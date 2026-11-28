@@ -1,0 +1,117 @@
+import AppKit
+import ApplicationServices
+import Foundation
+import QuickTransformCore
+
+// Quick Transform Phase 1 harness.
+//
+//   QTHarness probe --out <dir>     checks the environment (VM, permissions, hotkey)
+//   QTHarness run   --out <dir>     runs the app matrix and writes results.json / results.md
+//
+// It overwrites Quick Transform's config.json and posts real keystrokes, so it
+// refuses to run outside a VM unless --allow-host is given.
+
+let args = CommandLine.arguments.dropFirst()
+let command = args.first ?? "help"
+func option(_ name: String) -> String? {
+    guard let i = args.firstIndex(of: name), args.index(after: i) < args.endIndex else { return nil }
+    return args[args.index(after: i)]
+}
+let outDir = URL(fileURLWithPath: option("--out") ?? FileManager.default.temporaryDirectory.appendingPathComponent("qt-results").path)
+/// Comma-separated target names, or "chooser".
+let only = option("--only").map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
+
+func log(_ s: String) {
+    print(s)
+    fflush(stdout)
+    try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+    let url = outDir.appendingPathComponent("harness.log")
+    let line = Data((s + "\n").utf8)
+    if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(line); try? h.close() }
+    else { try? line.write(to: url) }
+}
+
+var inVM: Bool {
+    var value: Int32 = 0
+    var size = MemoryLayout<Int32>.size
+    return sysctlbyname("kern.hv_vmm_present", &value, &size, nil, 0) == 0 && value == 1
+}
+
+guard ["probe", "run"].contains(command) else {
+    print("usage: QTHarness probe|run --out <dir> [--only <target name>] [--allow-host]")
+    exit(2)
+}
+guard inVM || args.contains("--allow-host") else {
+    log("Refusing to run: this is not a VM (kern.hv_vmm_present != 1). The harness overwrites config.json and posts keystrokes. Pass --allow-host to override.")
+    exit(3)
+}
+
+// Preflight: one clear message instead of a page of failures.
+let trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+let appRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "app.quicktransform").isEmpty
+let osVersion = ProcessInfo.processInfo.operatingSystemVersionString
+log("macOS \(osVersion) · VM: \(inVM) · harness Accessibility: \(trusted) · Quick Transform running: \(appRunning)")
+guard trusted else { log("PREFLIGHT FAILED: grant Accessibility to QTHarness in System Settings → Privacy & Security."); exit(4) }
+guard appRunning else { log("PREFLIGHT FAILED: launch Quick Transform with --fake-provider first."); exit(5) }
+
+let fixtures: Fixtures
+do { fixtures = try Fixtures() } catch { log("PREFLIGHT FAILED: fixtures: \(error)"); exit(6) }
+let targets = Targets.all()
+let textEdit = targets.first { $0.name == "TextEdit" }!
+
+if command == "probe" {
+    // One replace in TextEdit proves the whole chain: input reaches the GUI
+    // session, the Carbon hotkey fires, and the app can capture and paste.
+    let r = Cases.replace(textEdit, fixtures: fixtures, read: .auto, write: .paste, label: "probe")
+    log("PROBE \(r.status.rawValue): \(r.detail) [capture=\(r.captureMethod ?? "-") output=\(r.outputMethod ?? "-")]")
+    if r.status != .pass, r.detail.hasPrefix("no run record") {
+        log("Hint: the hotkey did not start a run. Check that Quick Transform has Accessibility, and that synthetic keys reach the GUI session.")
+    }
+    Driver.quit("com.apple.TextEdit")
+    exit(r.status == .pass ? 0 : 1)
+}
+
+var results: [CaseResult] = []
+@MainActor func record(_ r: CaseResult) {
+    results.append(r)
+    log("\(r.status.rawValue.padding(toLength: 12, withPad: " ", startingAt: 0)) \(r.target) · \(r.test): \(r.detail) [capture=\(r.captureMethod ?? "-") output=\(r.outputMethod ?? "-") outcome=\(r.outcome ?? "-")]")
+}
+
+for t in targets where only == nil || only!.contains(t.name) {
+    guard t.installed else {
+        record(CaseResult(target: t.name, test: "all", status: .skipped, detail: "\(t.bundleID) is not installed"))
+        continue
+    }
+    // Warm-up: the first launch of an app (VS Code especially) is slow, and
+    // its AX tree may not be ready. Open it once, untimed, before measuring.
+    _ = t.prepare(fixtures)
+    Driver.pause(ms: 3000)
+    switch t.kind {
+    case .editable:
+        record(Cases.replace(t, fixtures: fixtures, read: .auto, write: .paste, label: "default (AX→⌘C read, paste)"))
+        record(Cases.replace(t, fixtures: fixtures, read: .copy, write: .paste, label: "⌘C read, paste"))
+        record(Cases.replace(t, fixtures: fixtures, read: .auto, write: .axWrite, label: "AX write"))
+    case .readOnly:
+        record(Cases.readOnly(t, fixtures: fixtures))
+    }
+    Driver.quit(t.bundleID)
+}
+if only == nil || only!.contains("chooser") {
+    for r in Cases.chooser(fixtures: fixtures, textEdit: textEdit) { record(r) }
+    Driver.quit("com.apple.TextEdit")
+}
+
+// Leave the guest with the default starter config.
+try? ConfigFile.default.save(.starter)
+
+let encoder = JSONEncoder()
+encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+try? encoder.encode(results).write(to: outDir.appendingPathComponent("results.json"))
+var md = "| Target | Test | Status | Capture | Output | Detail |\n|---|---|---|---|---|---|\n"
+for r in results {
+    md += "| \(r.target) | \(r.test) | \(r.status.rawValue) | \(r.captureMethod ?? "") | \(r.outputMethod ?? "") | \(r.detail.replacingOccurrences(of: "|", with: "\\|")) |\n"
+}
+try? md.write(to: outDir.appendingPathComponent("results.md"), atomically: true, encoding: .utf8)
+let failed = results.filter { $0.status == .fail }.count
+log("Done: \(results.filter { $0.status == .pass }.count) passed, \(failed) failed, \(results.filter { $0.status == .setupFailed }.count) setup failed, \(results.filter { $0.status == .skipped }.count) skipped.")
+exit(failed == 0 ? 0 : 1)

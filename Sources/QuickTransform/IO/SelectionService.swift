@@ -62,6 +62,7 @@ final class SelectionService {
     /// Reads the current selection. Returns nil when it is empty, so the
     /// caller can apply the chosen command's empty-selection policy.
     func captureSelected(_ target: TargetSnapshot, settings: AppSettings) async throws -> CapturedSelection? {
+        lastSkippedCopy = false
         if target.isSecure { throw CaptureError.secureField }
         let method = settings.readMethod(for: target.bundleID)
         if method == .auto, let text = await axRead.read(target, settings: settings) {
@@ -70,11 +71,19 @@ final class SelectionService {
         // When AX positively reports an empty range, trust it: ⌘C with no
         // selection copies the whole line in some editors.
         let skipCopy = method == .auto && target.axReportsEmptySelection && target.axSelectedText() != nil
-        if !skipCopy, let text = await copyRead.read(target, settings: settings) {
+        if skipCopy {
+            log.info("Skipped ⌘C: AX reported an empty selection in \(target.bundleID ?? "?", privacy: .public)")
+            lastSkippedCopy = true
+            return nil
+        }
+        if let text = await copyRead.read(target, settings: settings) {
             return CapturedSelection(text: text, method: .copy)
         }
         return nil
     }
+
+    /// Set when the last capture trusted an AX-empty selection without trying ⌘C.
+    private(set) var lastSkippedCopy = false
 
     /// Design §5.2: abort, use the clipboard, or select all and capture again.
     func applyEmptyPolicy(_ policy: EmptySelectionPolicy, target: inout TargetSnapshot, settings: AppSettings,

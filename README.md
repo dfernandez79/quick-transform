@@ -28,6 +28,7 @@ On first launch the app asks for Accessibility access. It seeds `~/Library/Appli
 - **SwiftPM, not an Xcode project.** One `Package.swift` defines the `QuickTransformCore` library, the `QuickTransform` executable and the tests. `scripts/bundle.sh` assembles the `.app` with `LSUIElement` and a hardened-runtime signature. This avoids hand-maintaining a `.pbxproj`. You can still open `Package.swift` in Xcode.
 - **OpenRouter images use `POST /api/v1/images`.** The current OpenRouter image-generation guide documents that endpoint, not chat-completion `modalities` and `message.images`. The design (§9.2) predates this.
 - **Settings, Log and Onboarding are AppKit windows hosting SwiftUI**, not a SwiftUI `Settings` scene. That lets the error pill and the menu open them directly from an agent app.
+- **An AX empty selection is trusted.** When Accessibility positively reports an empty selection, ⌘C is not tried. This avoids editors like VS Code copying the whole line when nothing is selected. The design falls back to ⌘C whenever AX returns nothing. This rule may cause a false "No text selected" in Electron apps that were just launched (see `docs/app-matrix.md`).
 - **The attribution header is `X-OpenRouter-Title`** (with `X-Title` for backwards compatibility). `HTTP-Referer` is left out, because the app has no website to point at.
 
 ## Config file
@@ -52,4 +53,4 @@ The config file is plain JSON, and the app reloads it when it changes on disk. A
 
 ## Status
 
-The Core logic is unit tested (`swift test`). The app runs. In TextEdit, capture, paste-replace with a one-step undo, and clipboard restore all work. Safari page text correctly falls back to the clipboard, and the chooser's fast path works. The rest of the Phase 1 app matrix is still open: see [docs/app-matrix.md](docs/app-matrix.md).
+The Core logic is unit tested (`swift test`). The app runs. In TextEdit, capture, paste-replace with a one-step undo, and clipboard restore all work. Safari page text correctly falls back to the clipboard, and the chooser's fast path works. An automated run in a Tart VM (`scripts/vm-test.sh`) passes for TextEdit, Notes, Safari, Chrome, VS Code, the read-only targets and the chooser. Phase 1's gate still needs Mail, Slack, Xcode and Pages by hand: see [docs/app-matrix.md](docs/app-matrix.md).

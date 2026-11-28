@@ -1,0 +1,263 @@
+import AppKit
+import ApplicationServices
+import CoreGraphics
+
+/// Low-level input and Accessibility helpers for the harness.
+///
+/// Events come from the HID-state source and carry no user-data marker, so
+/// Quick Transform treats them exactly like a person typing. Chords never
+/// leave a modifier logically held: modifiers ride on the key event's flags,
+/// and no modifier key-down is ever posted.
+enum Driver {
+    // The harness is single-threaded.
+    nonisolated(unsafe) static let source = CGEventSource(stateID: .hidSystemState)
+
+    static let hyper: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
+
+    enum Key: CGKeyCode {
+        case a = 0, c = 8, v = 9, z = 6, n = 45
+        case backslash = 42, quote = 39
+        case digit1 = 18, digit2 = 19, digit3 = 20
+        case delete = 51, returnKey = 36, escape = 53
+        case left = 123, right = 124, down = 125, up = 126
+    }
+
+    static func press(_ key: Key, _ flags: CGEventFlags = []) {
+        for down in [true, false] {
+            guard let e = CGEvent(keyboardEventSource: source, virtualKey: key.rawValue, keyDown: down) else { continue }
+            e.flags = flags
+            e.post(tap: .cghidEventTap)
+            pause(ms: 8)
+        }
+        pause(ms: 30)
+    }
+
+    static func cmd(_ key: Key) { press(key, .maskCommand) }
+
+    /// Types text as Unicode key events, bypassing the keyboard layout.
+    static func type(_ text: String) {
+        let units = Array(text.utf16)
+        var i = 0
+        while i < units.count {
+            let chunk = Array(units[i..<min(i + 16, units.count)])
+            for down in [true, false] {
+                guard let e = CGEvent(keyboardEventSource: source, virtualKey: 0, keyDown: down) else { continue }
+                // Explicit: otherwise the flags of the last posted chord carry
+                // over, and key code 0 with ⌘ is ⌘A.
+                e.flags = []
+                e.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+                e.post(tap: .cghidEventTap)
+                pause(ms: 8)
+            }
+            i += 16
+        }
+        pause(ms: 80)
+    }
+
+    /// Clicks at a point in global (top-left origin) coordinates.
+    static func click(_ p: CGPoint, count: Int = 1) {
+        for n in 1...count {
+            for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+                guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: p, mouseButton: .left) else { continue }
+                e.setIntegerValueField(.mouseEventClickState, value: Int64(n))
+                e.post(tap: .cghidEventTap)
+                pause(ms: 15)
+            }
+        }
+        pause(ms: 150)
+    }
+
+    static func pause(ms: Int) { Thread.sleep(forTimeInterval: Double(ms) / 1000) }
+
+    /// Polls `condition` every 50 ms until it holds or `timeout` passes.
+    @discardableResult
+    static func wait(_ timeout: Double, _ condition: () -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            pause(ms: 50)
+        }
+        return condition()
+    }
+
+    // MARK: Clipboard
+
+    static var pasteboard: NSPasteboard { .general }
+
+    static func setClipboard(_ s: String) {
+        pasteboard.clearContents()
+        pasteboard.setString(s, forType: .string)
+    }
+
+    static var clipboard: String? { pasteboard.string(forType: .string) }
+
+    /// ⌘C and return what landed on the clipboard (nil if nothing changed).
+    static func copySelection() -> String? {
+        let before = pasteboard.changeCount
+        cmd(.c)
+        guard wait(1.5, { pasteboard.changeCount != before }) else { return nil }
+        return clipboard
+    }
+
+    /// The whole text of the focused field: ⌘A then ⌘C.
+    static func readAll() -> String? {
+        cmd(.a)
+        return copySelection()
+    }
+
+    // MARK: Apps
+
+    static func open(_ url: URL, app: String) -> Bool {
+        runOpen(["-a", app, url.path], app: app)
+    }
+
+    static func openApp(_ app: String) -> Bool {
+        runOpen(["-a", app], app: app)
+    }
+
+    /// Runs `open` as a one-shot launchd job in the GUI domain, then makes
+    /// sure the app is in front. An `open` spawned by the harness itself
+    /// launches apps in the background: a background agent can't activate
+    /// other apps (cooperative activation). One launched by launchd can, the
+    /// same way `tart exec` can.
+    private static func runOpen(_ arguments: [String], app: String) -> Bool {
+        let label = "app.quicktransform.harness.open.\(UUID().uuidString.prefix(8))"
+        let plist = FileManager.default.temporaryDirectory.appendingPathComponent("\(label).plist")
+        let job: [String: Any] = [
+            "Label": label,
+            "ProgramArguments": ["/usr/bin/open"] + arguments,
+            "RunAtLoad": true,
+            "LimitLoadToSessionType": "Aqua",
+        ]
+        guard let data = try? PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0),
+              (try? data.write(to: plist)) != nil else { return false }
+        defer {
+            _ = launchctl(["bootout", "gui/\(getuid())/\(label)"])
+            try? FileManager.default.removeItem(at: plist)
+        }
+        guard launchctl(["bootstrap", "gui/\(getuid())", plist.path]) == 0 else { return false }
+        var running: NSRunningApplication?
+        // First launches of Chrome and VS Code in a fresh VM are slow.
+        wait(45) {
+            running = NSWorkspace.shared.runningApplications.first {
+                $0.localizedName == app || $0.bundleURL?.deletingPathExtension().lastPathComponent == app
+            }
+            return running.map { NSWorkspace.shared.frontmostApplication?.processIdentifier == $0.processIdentifier } ?? false
+        }
+        if let running { bringToFront(running) }
+        return running != nil
+    }
+
+    @discardableResult
+    private static func launchctl(_ args: [String]) -> Int32 {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        p.arguments = args
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return -1 }
+        p.waitUntilExit()
+        return p.terminationStatus
+    }
+
+    static func bringToFront(_ app: NSRunningApplication) {
+        let el = AXUIElementCreateApplication(app.processIdentifier)
+        wait(5) {
+            if NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier { return true }
+            AXUIElementSetAttributeValue(el, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+            app.activate()
+            return false
+        }
+    }
+
+    static var frontmostBundleID: String? { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
+
+    static func activate(_ bundleID: String) -> Bool {
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return false }
+        bringToFront(app)
+        return frontmostBundleID == bundleID
+    }
+
+    static func quit(_ bundleID: String) {
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) {
+            app.terminate()
+        }
+        _ = wait(5) { NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).isEmpty }
+        for app in NSRunningApplication.runningApplications(withBundleIdentifier: bundleID) { app.forceTerminate() }
+    }
+
+    // MARK: Accessibility
+
+    static func appElement(_ bundleID: String) -> AXUIElement? {
+        guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return nil }
+        let el = AXUIElementCreateApplication(app.processIdentifier)
+        // Chromium and Electron build their AX tree only when asked. Chrome
+        // responds to AXEnhancedUserInterface (what VoiceOver sets); Electron
+        // to AXManualAccessibility.
+        AXUIElementSetAttributeValue(el, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        if bundleID == "com.google.Chrome" {
+            AXUIElementSetAttributeValue(el, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        }
+        return el
+    }
+
+    static func attr(_ el: AXUIElement, _ name: String) -> CFTypeRef? {
+        var v: CFTypeRef?
+        return AXUIElementCopyAttributeValue(el, name as CFString, &v) == .success ? v : nil
+    }
+
+    static func string(_ el: AXUIElement, _ name: String) -> String? { attr(el, name) as? String }
+
+    static func children(_ el: AXUIElement) -> [AXUIElement] {
+        (attr(el, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+    }
+
+    /// The frontmost app's focused element. The system-wide query returns nil
+    /// in some setups (seen in a Tart guest), so ask the app first.
+    static func focused() -> AXUIElement? {
+        if let app = NSWorkspace.shared.frontmostApplication {
+            let el = AXUIElementCreateApplication(app.processIdentifier)
+            if let v = attr(el, kAXFocusedUIElementAttribute), CFGetTypeID(v) == AXUIElementGetTypeID() {
+                return (v as! AXUIElement)
+            }
+        }
+        let sys = AXUIElementCreateSystemWide()
+        guard let v = attr(sys, kAXFocusedUIElementAttribute), CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
+        return (v as! AXUIElement)
+    }
+
+    static func focusedWindow() -> AXUIElement? {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        let el = AXUIElementCreateApplication(app.processIdentifier)
+        guard let w = attr(el, kAXFocusedWindowAttribute), CFGetTypeID(w) == AXUIElementGetTypeID() else { return nil }
+        return (w as! AXUIElement)
+    }
+
+    static func focusedRole() -> String? { focused().flatMap { string($0, kAXRoleAttribute) } }
+
+    /// Breadth-first search, bounded so a huge web page can't hang the run.
+    static func find(in root: AXUIElement, maxNodes: Int = 4000, _ match: (AXUIElement) -> Bool) -> AXUIElement? {
+        var queue = [root]
+        var visited = 0
+        while !queue.isEmpty, visited < maxNodes {
+            let el = queue.removeFirst()
+            visited += 1
+            if match(el) { return el }
+            queue.append(contentsOf: children(el))
+        }
+        return nil
+    }
+
+    static func element(domID: String, in app: AXUIElement) -> AXUIElement? {
+        find(in: app) { string($0, "AXDOMIdentifier") == domID }
+    }
+
+    /// Center of an element in global top-left coordinates (what CGEvent uses).
+    static func center(_ el: AXUIElement) -> CGPoint? {
+        guard let pv = attr(el, kAXPositionAttribute), let sv = attr(el, kAXSizeAttribute) else { return nil }
+        var p = CGPoint.zero
+        var s = CGSize.zero
+        guard AXValueGetValue(pv as! AXValue, .cgPoint, &p), AXValueGetValue(sv as! AXValue, .cgSize, &s) else { return nil }
+        return CGPoint(x: p.x + min(s.width / 2, 60), y: p.y + min(s.height / 2, 20))
+    }
+}

@@ -43,6 +43,14 @@ These must fall back to the clipboard and show a notice. Nothing may be pasted i
 
 ## Automated VM results
 
+### 2026-11-27 (second run) · macOS 27.2 (26B123) · fake provider · 36 passed, 0 failed
+
+This run is the same as the one below, plus a "nothing selected" case for each editable app, after the AX re-check was added. With only a caret in the field, every app stops at "No text selected", the text is unchanged, and the clipboard is restored.
+
+- **Rule fired:** in TextEdit, Notes, Safari `<textarea>`, Chrome `<textarea>`, Chrome contenteditable and VS Code, AX reported an empty selection on both checks, so ⌘C was skipped.
+- **Rule didn't fire:** Safari contenteditable doesn't report an empty range, so ⌘C was tried and copied nothing.
+- **Not shown:** this run doesn't show what VS Code would do *without* the rule; that is, whether its ⌘C really copies the whole line here.
+
 `scripts/vm-test.sh` runs `Sources/QTHarness` in a throwaway clone of a Tart VM, with the fake provider. Each run's full table is in `build/results/results.md`. Record summaries here with the guest macOS version and the date. Visual checks, and apps that need an account (Slack, Mail, Pages, Xcode), are not covered.
 
 ### 2026-11-27 · macOS 27.2 (26B123) guest · fake provider · 28 passed, 0 failed
@@ -78,7 +86,7 @@ Chooser (TextEdit):
 Notes:
 - **Phase 1 gate: not met yet.** The gate needs replace to work in 8 of the 9 editable apps. This run covers 5 of them (TextEdit, Notes, Safari, Chrome, VS Code), so at least 3 of Mail, Slack, Xcode and Pages still have to pass by hand.
 - The chooser's event tap worked with only Accessibility explicitly granted to both apps. Input Monitoring status was not read back.
-- **Open app-side issue.** One cold-launch run of VS Code, before the harness had a warm-up step, reported "No text selected" on the default path, although the harness had just confirmed the selection with ⌘C. It did not happen again. The likely cause is Quick Transform's rule of not trying ⌘C when AX reports an empty selection: Electron may briefly report an empty selection while its tree builds. The run log now records "AX reported an empty selection, so ⌘C was not tried" when that rule fires.
+- **Open app-side issue.** One cold-launch run of VS Code, before the harness had a warm-up step, reported "No text selected" on the default path, although the harness had just confirmed the selection with ⌘C. It did not happen again. The likely cause is Quick Transform's rule of not trying ⌘C when AX reports an empty selection: Electron may briefly report an empty selection while its tree builds. Quick Transform now asks AX again 150 ms later before trusting an empty selection, and the run log records when the rule fires. This is not yet proven against a cold launch.
 - Not covered: Slack, Mail and Pages (they need an account or a purchase), Xcode, and the visual checks (full-screen, Spaces, whether the chooser flashes).
 
 ## Per-app quirk defaults

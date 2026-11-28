@@ -91,6 +91,7 @@ for t in targets where only == nil || only!.contains(t.name) {
         record(Cases.replace(t, fixtures: fixtures, read: .auto, write: .paste, label: "default (AX→⌘C read, paste)"))
         record(Cases.replace(t, fixtures: fixtures, read: .copy, write: .paste, label: "⌘C read, paste"))
         record(Cases.replace(t, fixtures: fixtures, read: .auto, write: .axWrite, label: "AX write"))
+        record(Cases.noSelection(t, fixtures: fixtures))
     case .readOnly:
         record(Cases.readOnly(t, fixtures: fixtures))
     }

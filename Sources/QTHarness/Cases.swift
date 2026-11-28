@@ -138,6 +138,42 @@ enum Cases {
         return r
     }
 
+    /// With only a caret (nothing selected), a run must stop at "No text
+    /// selected" and change nothing. Guards the AX-empty rule: without it,
+    /// editors that copy the whole line on ⌘C would get that line pasted in.
+    static func noSelection(_ t: Target, fixtures: Fixtures) -> CaseResult {
+        var r = CaseResult(target: t.name, test: "nothing selected", status: .fail, detail: "")
+        do { try HarnessConfig.install(read: .auto, write: .paste) } catch {
+            r.status = .setupFailed; r.detail = "config: \(error)"; return r
+        }
+        if let why = t.prepare(fixtures) { r.status = .setupFailed; r.detail = why; return r }
+        let base: Baseline
+        switch setUpText() {
+        case .failure(let why): r.status = .setupFailed; r.detail = why; return r
+        case .success(let b): base = b
+        }
+        Driver.cmd(.right) // collapse the selection to a caret at the end
+        Driver.pause(ms: 200)
+        Driver.setClipboard(sentinel)
+        let watcher = RunWatcher()
+        fireSingle()
+        guard let rec = watcher.newRecord(timeout: 15) else { r.detail = "no run record within 15 s"; return r }
+        annotate(&r, rec)
+        Driver.pause(ms: 700)
+        let clipboardOK = Driver.clipboard == sentinel
+        let after = Driver.readAll()?.trimmingCharacters(in: .newlines)
+        let stopped = rec.errorMessage == "No text selected"
+        let unchanged = after == base.text
+        r.detail = [
+            stopped ? "stopped: No text selected" : "UNEXPECTED: \(rec.errorMessage ?? "ran and delivered \(rec.outcome?.rawValue ?? "?")")",
+            rec.errorDetail.map { "(\($0))" } ?? "",
+            unchanged ? "text unchanged" : "TEXT CHANGED to \"\(after ?? "nil")\"",
+            clipboardOK ? "clipboard restored" : "clipboard not restored",
+        ].filter { !$0.isEmpty }.joined(separator: "; ")
+        r.status = (stopped && unchanged && clipboardOK) ? .pass : .fail
+        return r
+    }
+
     /// Read-only targets must fall back to the clipboard and paste nothing.
     static func readOnly(_ t: Target, fixtures: Fixtures) -> CaseResult {
         var r = CaseResult(target: t.name, test: "clipboard fallback", status: .fail, detail: "")

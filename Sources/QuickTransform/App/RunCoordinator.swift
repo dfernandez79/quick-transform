@@ -151,7 +151,8 @@ final class RunCoordinator {
                 return
             }
             do {
-                var result = try await self.selection.captureSelected(target, settings: settings)
+                var result = try await self.selection.captureSelected(&target, settings: settings)
+                self.target = target
                 if result == nil, self.group.count == 1 {
                     result = try await self.selection.applyEmptyPolicy(self.group[0].emptySelection, target: &target,
                                                                        settings: settings, clipboard: self.clipboardAtTrigger)
@@ -178,7 +179,7 @@ final class RunCoordinator {
             var rec = newRecord(for: group.first)
             rec.errorMessage = message
             if selection.lastSkippedCopy {
-                rec.errorDetail = "AX reported an empty selection, so ⌘C was not tried."
+                rec.errorDetail = "AX reported an empty selection twice (\(SelectionService.emptyRecheckMs) ms apart), so ⌘C was not tried."
             }
             rec.finishedAt = Date()
             record = rec

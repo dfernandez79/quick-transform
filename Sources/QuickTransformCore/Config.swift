@@ -51,17 +51,16 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var copyTimeoutMs: Int
     public var pasteRestoreDelayMs: Int
     public var modifierReleaseTimeoutMs: Int
+    /// Built-in overrides merged with the user's. Only entries that differ
+    /// from the built-ins are written to config.json.
     public var appOverrides: [String: AppOverride]
-    public var keepFullTextInLog: Bool
     public var saveImagesToDownloads: Bool
-    public var shortcutsPaused: Bool
 
     public init(pillPosition: PillPosition = .topCenter, defaultReadMethod: ReadMethod = .auto,
                 defaultWriteMethod: WriteMethod = .paste, copyTimeoutMs: Int = 400,
                 pasteRestoreDelayMs: Int = 300, modifierReleaseTimeoutMs: Int = 500,
                 appOverrides: [String: AppOverride] = AppSettings.builtInOverrides,
-                keepFullTextInLog: Bool = false, saveImagesToDownloads: Bool = false,
-                shortcutsPaused: Bool = false) {
+                saveImagesToDownloads: Bool = false) {
         self.pillPosition = pillPosition
         self.defaultReadMethod = defaultReadMethod
         self.defaultWriteMethod = defaultWriteMethod
@@ -69,9 +68,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.pasteRestoreDelayMs = pasteRestoreDelayMs
         self.modifierReleaseTimeoutMs = modifierReleaseTimeoutMs
         self.appOverrides = appOverrides
-        self.keepFullTextInLog = keepFullTextInLog
         self.saveImagesToDownloads = saveImagesToDownloads
-        self.shortcutsPaused = shortcutsPaused
     }
 
     /// Terminal emulators are clipboard-only: pasting multi-line output into
@@ -115,7 +112,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case pillPosition, defaultReadMethod, defaultWriteMethod, copyTimeoutMs, pasteRestoreDelayMs,
-             modifierReleaseTimeoutMs, appOverrides, keepFullTextInLog, saveImagesToDownloads, shortcutsPaused
+             modifierReleaseTimeoutMs, appOverrides, saveImagesToDownloads
     }
 
     public init(from decoder: Decoder) throws {
@@ -127,10 +124,31 @@ public struct AppSettings: Codable, Sendable, Equatable {
         copyTimeoutMs = try c.decodeIfPresent(Int.self, forKey: .copyTimeoutMs) ?? d.copyTimeoutMs
         pasteRestoreDelayMs = try c.decodeIfPresent(Int.self, forKey: .pasteRestoreDelayMs) ?? d.pasteRestoreDelayMs
         modifierReleaseTimeoutMs = try c.decodeIfPresent(Int.self, forKey: .modifierReleaseTimeoutMs) ?? d.modifierReleaseTimeoutMs
-        appOverrides = try c.decodeIfPresent([String: AppOverride].self, forKey: .appOverrides) ?? d.appOverrides
-        keepFullTextInLog = try c.decodeIfPresent(Bool.self, forKey: .keepFullTextInLog) ?? false
+        let fileOverrides = try c.decodeIfPresent([String: AppOverride].self, forKey: .appOverrides) ?? [:]
+        appOverrides = Self.builtInOverrides.merging(fileOverrides) { _, user in user }
         saveImagesToDownloads = try c.decodeIfPresent(Bool.self, forKey: .saveImagesToDownloads) ?? false
-        shortcutsPaused = try c.decodeIfPresent(Bool.self, forKey: .shortcutsPaused) ?? false
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(pillPosition, forKey: .pillPosition)
+        try c.encode(defaultReadMethod, forKey: .defaultReadMethod)
+        try c.encode(defaultWriteMethod, forKey: .defaultWriteMethod)
+        try c.encode(copyTimeoutMs, forKey: .copyTimeoutMs)
+        try c.encode(pasteRestoreDelayMs, forKey: .pasteRestoreDelayMs)
+        try c.encode(modifierReleaseTimeoutMs, forKey: .modifierReleaseTimeoutMs)
+        let userOverrides = userAppOverrides
+        if !userOverrides.isEmpty { try c.encode(userOverrides, forKey: .appOverrides) }
+        try c.encode(saveImagesToDownloads, forKey: .saveImagesToDownloads)
+    }
+
+    /// The overrides the user added or changed, i.e. what config.json stores.
+    public var userAppOverrides: [String: AppOverride] {
+        appOverrides.filter { Self.builtInOverrides[$0.key] != $0.value }
+    }
+
+    public func isBuiltIn(_ bundleID: String) -> Bool {
+        Self.builtInOverrides[bundleID] != nil && appOverrides[bundleID] == Self.builtInOverrides[bundleID]
     }
 }
 
@@ -280,6 +298,7 @@ public struct ConfigCodec: Sendable {
 
 /// Reads and writes config.json. Watching for external edits lives in the app.
 public struct ConfigFile: Sendable {
+    /// Where the config is read from. May be a symlink (e.g. into a dotfiles repo).
     public let url: URL
     public var codec: ConfigCodec
 
@@ -288,14 +307,33 @@ public struct ConfigFile: Sendable {
         self.codec = codec
     }
 
-    public static var defaultDirectory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("QuickTransform", isDirectory: true)
+    /// Run log and model cache: machine state, never shared.
+    public static var stateDirectory: URL { stateDirectory(home: FileManager.default.homeDirectoryForCurrentUser) }
+
+    static func stateDirectory(home: URL) -> URL {
+        home.appendingPathComponent("Library/Application Support/QuickTransform", isDirectory: true)
     }
 
-    public static var `default`: ConfigFile {
-        ConfigFile(url: defaultDirectory.appendingPathComponent("config.json"))
+    /// `~/.config/quick-transform/config.json`, for configs kept in dotfiles.
+    static func dotConfigURL(home: URL) -> URL {
+        home.appendingPathComponent(".config/quick-transform/config.json")
     }
+
+    /// Uses `~/.config/quick-transform/config.json` when it exists (a file or
+    /// a symlink to one), otherwise `~/Library/Application Support/QuickTransform/config.json`.
+    public static func locate(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> ConfigFile {
+        let dot = dotConfigURL(home: home)
+        if FileManager.default.fileExists(atPath: dot.path) {
+            return ConfigFile(url: dot)
+        }
+        return ConfigFile(url: stateDirectory(home: home).appendingPathComponent("config.json"))
+    }
+
+    public static var `default`: ConfigFile { locate() }
+
+    /// The file actually written: symlinks resolved, so a link into a
+    /// dotfiles repo stays a link and the repo's file gets the change.
+    public var writeURL: URL { url.resolvingSymlinksInPath() }
 
     /// Loads the config, seeding the starter commands when the file does not exist.
     public func loadOrSeed() throws -> Config {
@@ -308,7 +346,14 @@ public struct ConfigFile: Sendable {
     }
 
     public func save(_ config: Config) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try codec.encode(config).write(to: url, options: .atomic)
+        try write(codec.encode(config))
+    }
+
+    /// Atomic write to the resolved target. Writing atomically to the link
+    /// itself would replace the link with a regular file.
+    public func write(_ data: Data) throws {
+        let target = writeURL
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: target, options: .atomic)
     }
 }

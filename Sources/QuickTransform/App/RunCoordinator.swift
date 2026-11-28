@@ -56,7 +56,7 @@ final class RunCoordinator {
     // MARK: Entry points
 
     func handleHotkey(_ combo: KeyCombo) {
-        guard !store.settings.shortcutsPaused else { return }
+        guard !store.local.shortcutsPaused else { return }
         let commands = store.config.groups[combo] ?? []
         guard !commands.isEmpty else { return }
         start(commands)
@@ -320,7 +320,7 @@ final class RunCoordinator {
                 guard let input = self.captured?.text else { throw CaptureError.noSelection }
                 self.record?.inputLength = input.count
                 self.record?.captureMethod = self.captured?.method
-                if settings.keepFullTextInLog { self.record?.inputText = input }
+                if self.store.local.keepFullTextInLog { self.record?.inputText = input }
 
                 guard case .prompt(let action) = command.action else {
                     throw ProviderError.unsupported("Shell commands are not supported in this version")
@@ -336,7 +336,7 @@ final class RunCoordinator {
                     let processed = PostProcessor.apply(action.postProcess, to: text, originalSelection: input)
                     result = .text(processed)
                     self.record?.outputLength = processed.count
-                    if settings.keepFullTextInLog { self.record?.outputText = processed }
+                    if self.store.local.keepFullTextInLog { self.record?.outputText = processed }
                 } else if case .image(let data, _) = result {
                     self.record?.outputLength = data.count
                 }

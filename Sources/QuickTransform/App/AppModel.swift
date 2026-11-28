@@ -12,7 +12,7 @@ final class ModelCatalog {
     private(set) var isLoading = false
     private(set) var lastError: String?
 
-    @ObservationIgnored private let url = ConfigFile.defaultDirectory.appendingPathComponent("models-cache.json")
+    @ObservationIgnored private let url = ConfigFile.stateDirectory.appendingPathComponent("models-cache.json")
 
     init() {
         if let data = try? Data(contentsOf: url) {
@@ -55,6 +55,7 @@ final class ModelCatalog {
 @MainActor
 @Observable
 final class AppModel {
+    let local: LocalState
     let store: ConfigStore
     let runLog: RunLog
     let coordinator: RunCoordinator
@@ -72,10 +73,11 @@ final class AppModel {
     @ObservationIgnored private var permissionPoll: Task<Void, Never>?
 
     init() {
-        store = ConfigStore()
+        local = LocalState()
+        store = ConfigStore(local: local)
         runLog = RunLog()
         coordinator = RunCoordinator(store: store, runLog: runLog)
-        runLog.keepFullText = { [unowned store] in store.settings.keepFullTextInLog }
+        runLog.keepFullText = { [unowned local] in local.keepFullTextInLog }
         coordinator.catalogSupportsReasoning = catalog.reasoningLookup()
         coordinator.onOpenLog = { [weak self] id in self?.openLog(selecting: id) }
         windows.model = self
@@ -115,7 +117,7 @@ final class AppModel {
     }
 
     func registerHotkeys() {
-        if store.settings.shortcutsPaused || recordingShortcut {
+        if local.shortcutsPaused || recordingShortcut {
             HotkeyService.shared.unregisterAll()
             hotkeyConflicts = []
             return
@@ -125,7 +127,7 @@ final class AppModel {
     }
 
     func setPaused(_ paused: Bool) {
-        store.update { $0.settings.shortcutsPaused = paused }
+        local.shortcutsPaused = paused
         registerHotkeys()
     }
 

@@ -13,14 +13,17 @@ final class ConfigStore {
     private(set) var loadError: String?
 
     let file: ConfigFile
+    /// This Mac's state and debug overrides, kept out of config.json.
+    let local: LocalState
     @ObservationIgnored private var lastWritten: Data?
-    @ObservationIgnored private var watcher: DispatchSourceFileSystemObject?
+    @ObservationIgnored private var watchers: [DispatchSourceFileSystemObject] = []
     @ObservationIgnored private var saveTask: Task<Void, Never>?
     @ObservationIgnored var onChange: ((Config) -> Void)?
     @ObservationIgnored var onExternalError: ((String) -> Void)?
 
-    init(file: ConfigFile = .default) {
+    init(file: ConfigFile = .default, local: LocalState) {
         self.file = file
+        self.local = local
         do {
             config = try file.loadOrSeed()
             lastWritten = try? Data(contentsOf: file.url)
@@ -31,7 +34,10 @@ final class ConfigStore {
     }
 
     var commands: [Command] { config.commands }
-    var settings: AppSettings { config.settings }
+    /// What runs use: config.json's settings plus this Mac's debug overrides.
+    var settings: AppSettings { local.effective(config.settings) }
+    /// Exactly what config.json holds. Settings UI edits this.
+    var fileSettings: AppSettings { config.settings }
 
     /// Applies a change and saves it shortly after (edits arrive per keystroke).
     func update(_ change: (inout Config) -> Void) {
@@ -65,8 +71,7 @@ final class ConfigStore {
         do {
             let data = try file.codec.encode(config)
             lastWritten = data
-            try FileManager.default.createDirectory(at: file.url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: file.url, options: .atomic)
+            try file.write(data) // follows a symlink instead of replacing it
         } catch {
             onExternalError?("Could not save config.json: \(error.localizedDescription)")
         }
@@ -88,11 +93,17 @@ final class ConfigStore {
         }
     }
 
-    /// Watches the directory, since atomic saves replace the file's inode.
+    /// Watches the file's directory, since atomic saves replace the file's
+    /// inode. When config.json is a symlink, also watches the target's
+    /// directory, so edits made in the dotfiles repo are picked up.
     func startWatching() {
-        let dir = file.url.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let fd = open(dir.path, O_EVTONLY)
+        let dirs = Set([file.url.deletingLastPathComponent().path, file.writeURL.deletingLastPathComponent().path])
+        for dir in dirs { watch(dir) }
+    }
+
+    private func watch(_ dir: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let fd = open(dir, O_EVTONLY)
         guard fd >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete], queue: .main)
         source.setEventHandler { [weak self] in
@@ -106,6 +117,6 @@ final class ConfigStore {
         }
         source.setCancelHandler { close(fd) }
         source.resume()
-        watcher = source
+        watchers.append(source)
     }
 }

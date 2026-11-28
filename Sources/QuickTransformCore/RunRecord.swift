@@ -77,7 +77,7 @@ public struct RunLogStore: Sendable {
     }
 
     public static var `default`: RunLogStore {
-        RunLogStore(url: ConfigFile.defaultDirectory.appendingPathComponent("runs.jsonl"))
+        RunLogStore(url: ConfigFile.stateDirectory.appendingPathComponent("runs.jsonl"))
     }
 
     public func load() -> [RunRecord] {

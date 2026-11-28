@@ -86,7 +86,7 @@ struct BehaviorTab: View {
     @State private var newBundleID = ""
 
     private var settings: Binding<AppSettings> {
-        Binding(get: { model.store.settings }, set: { s in model.store.update { $0.settings = s } })
+        Binding(get: { model.store.fileSettings }, set: { s in model.store.update { $0.settings = s } })
     }
 
     var body: some View {
@@ -108,25 +108,27 @@ struct BehaviorTab: View {
                     Text("Accessibility write").tag(WriteMethod.axWrite)
                 }
                 Stepper(value: settings.copyTimeoutMs, in: 100...3000, step: 50) {
-                    LabeledContent("Copy timeout", value: "\(model.store.settings.copyTimeoutMs) ms")
+                    LabeledContent("Copy timeout", value: "\(model.store.fileSettings.copyTimeoutMs) ms")
                 }
                 Stepper(value: settings.pasteRestoreDelayMs, in: 100...3000, step: 50) {
-                    LabeledContent("Restore clipboard after paste", value: "\(model.store.settings.pasteRestoreDelayMs) ms")
+                    LabeledContent("Restore clipboard after paste", value: "\(model.store.fileSettings.pasteRestoreDelayMs) ms")
                 }
                 Stepper(value: settings.modifierReleaseTimeoutMs, in: 100...3000, step: 50) {
-                    LabeledContent("Wait for modifier keys", value: "\(model.store.settings.modifierReleaseTimeoutMs) ms")
+                    LabeledContent("Wait for modifier keys", value: "\(model.store.fileSettings.modifierReleaseTimeoutMs) ms")
                 }
             }
             Section("Results") {
                 Toggle("Also save images to ~/Downloads/QuickTransform", isOn: settings.saveImagesToDownloads)
-                Toggle("Keep full text in the run log (debug)", isOn: settings.keepFullTextInLog)
+                Toggle("Keep full text in the run log (debug, this Mac only)", isOn: Binding(
+                    get: { model.local.keepFullTextInLog }, set: { model.local.keepFullTextInLog = $0 }))
             }
             Section {
-                ForEach(model.store.settings.appOverrides.keys.sorted(), id: \.self) { bundleID in
-                    OverrideRow(bundleID: bundleID, override: Binding(
-                        get: { model.store.settings.appOverrides[bundleID] ?? AppOverride() },
+                ForEach(model.store.fileSettings.appOverrides.keys.sorted(), id: \.self) { bundleID in
+                    OverrideRow(bundleID: bundleID, builtIn: model.store.fileSettings.isBuiltIn(bundleID), override: Binding(
+                        get: { model.store.fileSettings.appOverrides[bundleID] ?? AppOverride() },
                         set: { o in model.store.update { $0.settings.appOverrides[bundleID] = o } }),
-                        remove: { model.store.update { $0.settings.appOverrides[bundleID] = nil } })
+                        // For a built-in app, "remove" restores the built-in default.
+                        remove: { model.store.update { $0.settings.appOverrides[bundleID] = AppSettings.builtInOverrides[bundleID] } })
                 }
                 HStack {
                     TextField("Bundle ID", text: $newBundleID, prompt: Text("com.example.App"))
@@ -161,6 +163,7 @@ struct BehaviorTab: View {
 
 private struct OverrideRow: View {
     let bundleID: String
+    let builtIn: Bool
     @Binding var override: AppOverride
     let remove: () -> Void
 
@@ -169,10 +172,17 @@ private struct OverrideRow: View {
             HStack {
                 Text(appName).fontWeight(.medium)
                 Text(bundleID).font(.caption).foregroundStyle(.secondary)
+                if builtIn { Text("Built-in").font(.caption2).foregroundStyle(.secondary) }
                 Spacer()
-                Button(role: .destructive, action: remove) { Image(systemName: "trash") }
+                // Built-in entries can't be removed; a changed one can be restored.
+                if !builtIn {
+                    Button(role: .destructive, action: remove) {
+                        Image(systemName: AppSettings.builtInOverrides[bundleID] == nil ? "trash" : "arrow.uturn.backward")
+                    }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel("Remove override for \(appName)")
+                    .help(AppSettings.builtInOverrides[bundleID] == nil ? "Remove" : "Restore the built-in default")
+                    .accessibilityLabel(AppSettings.builtInOverrides[bundleID] == nil ? "Remove override for \(appName)" : "Restore default for \(appName)")
+                }
             }
             HStack(spacing: 16) {
                 Toggle("Clipboard only", isOn: $override.clipboardOnly)
@@ -224,6 +234,8 @@ struct GeneralTab: View {
                     Text(model.store.file.url.path(percentEncoded: false))
                         .font(.caption).textSelection(.enabled).lineLimit(2)
                 }
+                Text("To share it, for example in dotfiles, move it to ~/.config/quick-transform/config.json (a symlink works) and relaunch. API keys and this Mac's state are never stored in it.")
+                    .font(.caption).foregroundStyle(.secondary)
                 if let err = model.store.loadError {
                     Label(err, systemImage: "xmark.octagon.fill").foregroundStyle(.red)
                 }

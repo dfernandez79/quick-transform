@@ -37,7 +37,7 @@ struct MenuBarIcon: View {
         if model.coordinator.isRunning {
             Image(systemName: "ellipsis.circle.fill")
                 .accessibilityLabel("Quick Transform, running")
-        } else if model.store.settings.shortcutsPaused {
+        } else if model.local.shortcutsPaused {
             Image(systemName: "pause.circle")
                 .accessibilityLabel("Quick Transform, paused")
         } else {
@@ -75,20 +75,21 @@ struct MenuBarContent: View {
         Button("Settings…") { model.windows.showSettings() }
             .keyboardShortcut(",")
         Toggle("Pause Shortcuts", isOn: Binding(
-            get: { model.store.settings.shortcutsPaused },
+            get: { model.local.shortcutsPaused },
             set: { model.setPaused($0) }))
         Menu("Debug") {
+            // This Mac only: never written to config.json.
             Picker("Read method", selection: Binding(
-                get: { model.store.settings.defaultReadMethod },
-                set: { v in model.store.update { $0.settings.defaultReadMethod = v } })) {
-                Text("AX, then ⌘C").tag(ReadMethod.auto)
-                Text("Always ⌘C").tag(ReadMethod.copy)
+                get: { model.local.debugReadMethod }, set: { model.local.debugReadMethod = $0 })) {
+                Text("From config.json").tag(ReadMethod?.none)
+                Text("AX, then ⌘C").tag(ReadMethod?.some(.auto))
+                Text("Always ⌘C").tag(ReadMethod?.some(.copy))
             }
             Picker("Write method", selection: Binding(
-                get: { model.store.settings.defaultWriteMethod },
-                set: { v in model.store.update { $0.settings.defaultWriteMethod = v } })) {
-                Text("Paste (⌘V)").tag(WriteMethod.paste)
-                Text("AX write").tag(WriteMethod.axWrite)
+                get: { model.local.debugWriteMethod }, set: { model.local.debugWriteMethod = $0 })) {
+                Text("From config.json").tag(WriteMethod?.none)
+                Text("Paste (⌘V)").tag(WriteMethod?.some(.paste))
+                Text("AX write").tag(WriteMethod?.some(.axWrite))
             }
             Toggle("Fake provider (2 s, uppercase)", isOn: Binding(
                 get: { model.coordinator.debugFakeProvider }, set: { model.coordinator.debugFakeProvider = $0 }))

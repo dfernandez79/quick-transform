@@ -51,6 +51,35 @@ The config file is plain JSON, and the app reloads it when it changes on disk. A
 - **Placeholders:** `{{selection}}`, `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{before}}`, `{{after}}`, `{{date}}`. Each context placeholder needs its option turned on under `"context"`.
 - **Secrets:** API keys are kept in the Keychain, never in this file.
 
+## Sharing the config (dotfiles)
+
+`config.json` holds only your commands and settings, so it is safe to commit to a public repository:
+
+- **API keys** live in the macOS Keychain, never in the file.
+- **This Mac's state** stays out of the file: Pause Shortcuts, "Keep full text in the run log", and the Debug menu's read and write methods are stored in the app's local preferences.
+- **Built-in app overrides** (the terminals that only get clipboard output) are not written. Only overrides you add or change are.
+
+**Where the file lives.** The app uses `~/.config/quick-transform/config.json` if it exists; otherwise it uses `~/Library/Application Support/QuickTransform/config.json`. The path may be a symlink into your dotfiles repository. Saves follow the link instead of replacing it, and edits to the target are picked up while the app runs. To move an existing config:
+
+```sh
+mkdir -p ~/.config/quick-transform
+mv ~/Library/Application\ Support/QuickTransform/config.json ~/.config/quick-transform/
+# or: ln -s ~/dotfiles/quick-transform/config.json ~/.config/quick-transform/config.json
+```
+
+Then relaunch Quick Transform. It picks the location at launch.
+
+**Setting the key from a bootstrap script.** The key is a generic password with service `app.quicktransform` and account `openrouter-api-key`, so a setup script can install it from your password manager:
+
+```sh
+security add-generic-password -U -s app.quicktransform -a openrouter-api-key \
+  -w "$(op read 'op://Private/OpenRouter/credential')"
+```
+
+`op read` is the 1Password CLI; use any secret source. Because the `security` tool created the item, macOS asks once whether Quick Transform may read it. Choose **Always Allow**.
+
+The run log (`runs.jsonl`) and the model cache stay in `~/Library/Application Support/QuickTransform/` and should not be committed.
+
 ## Status
 
 The Core logic is unit tested (`swift test`). The app runs. In TextEdit, capture, paste-replace with a one-step undo, and clipboard restore all work. Safari page text correctly falls back to the clipboard, and the chooser's fast path works. An automated run in a Tart VM (`scripts/vm-test.sh`) passes for TextEdit, Notes, Safari, Chrome, VS Code, the read-only targets and the chooser. Phase 1's gate still needs Mail, Slack, Xcode and Pages by hand: see [docs/app-matrix.md](docs/app-matrix.md).

@@ -36,4 +36,5 @@ Signing uses the Apple Development certificate by SHA-1 (`06BF11A3…`, set in `
 
 - config.json is the source of truth for commands and shortcuts. Keep its JSON hand-editable: every field has a default, the action uses a `"type"` discriminator, and durations are written in seconds.
 - Secrets live only in the Keychain.
+- config.json must stay shareable (users commit it to public dotfiles). Per-machine state goes in `LocalState` (UserDefaults), never in the file. Built-in app overrides are merged in when loading and are never written. Writes go through `ConfigFile.write`, which follows symlinks.
 - Never post synthetic keystrokes or fire the hotkey as an automated "test" in the user's session. The harness (`Sources/QTHarness`) refuses to run outside a VM; never pass it `--allow-host` on the user's Mac without asking.

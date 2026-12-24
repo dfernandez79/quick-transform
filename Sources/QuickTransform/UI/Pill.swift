@@ -47,12 +47,7 @@ final class PillController {
             guard let self, self.panel.isVisible else { return }
             self.layout()
         }
-        host.onHover = { [weak self] inside in
-            guard let self else { return }
-            self.model.hovering = inside
-            if !inside, case .notice = self.model.state { self.scheduleFade(after: .seconds(1.5)) }
-            if inside { self.fadeTask?.cancel() }
-        }
+        host.onHover = { [weak self] in self?.model.hovering = $0 }
     }
 
     func showRunning(_ name: String) {
@@ -68,7 +63,7 @@ final class PillController {
 
     func showNotice(_ message: String) {
         set(.notice(message))
-        scheduleFade(after: .seconds(4))
+        scheduleFade(after: .seconds(4), staysUnderPointer: true)
     }
 
     func showError(_ message: String, recordID: UUID?) {
@@ -85,6 +80,7 @@ final class PillController {
     func hide() {
         fadeTask?.cancel()
         model.state = .hidden
+        model.hovering = false // a hidden panel gets no mouseExited
         panel.orderOut(nil)
     }
 
@@ -95,12 +91,16 @@ final class PillController {
         panel.orderFrontRegardless()
     }
 
-    private func scheduleFade(after delay: Duration) {
+    /// Asks where the pointer is instead of relying on enter and exit events:
+    /// a missed exit would leave the pill on screen for good.
+    private func scheduleFade(after delay: Duration, staysUnderPointer: Bool = false) {
         fadeTask?.cancel()
         fadeTask = Task { [weak self] in
             try? await Task.sleep(for: delay)
+            while staysUnderPointer, !Task.isCancelled, let self, self.panel.frame.contains(NSEvent.mouseLocation) {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
             guard let self, !Task.isCancelled else { return }
-            if self.model.hovering { return }
             self.hide()
         }
     }

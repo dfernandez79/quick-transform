@@ -72,6 +72,8 @@ The pill is a small floating Liquid Glass capsule, by default at the top-center 
 | Notice | ⓘ · e.g. "Focus changed. Result copied to clipboard." | Fades out after about 4 s. Hovering keeps it visible. |
 | Error | ⚠ · short message · **Log** · **Retry** · **Dismiss** | Stays until the user dismisses it. Esc does not dismiss it, because the pill never takes focus. |
 
+Errors have a soft red light at the edges that fades in and then dims. From one state to the next, the pill changes size smoothly while the messages cross-fade. With Reduce Motion on, both changes are instant.
+
 Long messages wrap, up to four lines. The tooltip and the log have the whole message.
 
 The pill never activates Quick Transform, so it never steals focus or the selection from the target app.

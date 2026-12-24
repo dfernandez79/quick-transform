@@ -71,7 +71,7 @@ struct ChooserView: View {
                 HStack(spacing: 10) {
                     Text(index < 9 ? "\(index + 1)" : " ")
                         .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(index == model.highlighted ? .white : .secondary)
+                        .foregroundStyle(index == model.highlighted ? .white : .primary.opacity(0.75))
                         .frame(width: 14)
                     Text(name)
                         .font(.system(size: 13))
@@ -81,15 +81,14 @@ struct ChooserView: View {
                 .padding(.horizontal, 10)
                 .frame(height: ChooserPanel.rowHeight)
                 .frame(minWidth: 220)
-                .background(index == model.highlighted ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 5))
+                .background(index == model.highlighted ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 7)) // concentric with the glass
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(index + 1), \(name)")
                 .accessibilityAddTraits(index == model.highlighted ? .isSelected : [])
             }
         }
         .padding(ChooserPanel.padding)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(.primary.opacity(0.12), lineWidth: 0.5))
+        .panelGlass(in: RoundedRectangle(cornerRadius: 13))
         .padding(6)
         .fixedSize()
     }

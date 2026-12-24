@@ -42,6 +42,35 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
     override func mouseExited(with event: NSEvent) { onHover?(false) }
 }
 
+extension View {
+    /// The Liquid Glass of the pill and the chooser, lit from above. `light` tints
+    /// the reflections.
+    func panelGlass(in shape: some InsettableShape, light: Color = .white) -> some View {
+        // Glass alone turns light gray over a white page, too light for the white
+        // text of dark mode, and a tint on the glass isn't enough.
+        background(Color(nsColor: .windowBackgroundColor).opacity(0.36), in: shape)
+            .background {
+                // The sheen: a soft reflection in the upper part.
+                shape.fill(LinearGradient(stops: [
+                    .init(color: light.opacity(0.22), location: 0),
+                    .init(color: light.opacity(0.05), location: 0.45),
+                    .init(color: light.opacity(0), location: 0.6),
+                ], startPoint: .top, endPoint: .bottom))
+            }
+            .glassEffect(.regular, in: shape)
+            .overlay {
+                // The rim: bright on top, with a faint bounce at the bottom.
+                shape.strokeBorder(LinearGradient(stops: [
+                    .init(color: light.opacity(0.85), location: 0),
+                    .init(color: light.opacity(0.15), location: 0.4),
+                    .init(color: .white.opacity(0.05), location: 0.7),
+                    .init(color: .white.opacity(0.3), location: 1),
+                ], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+                .allowsHitTesting(false)
+            }
+    }
+}
+
 @MainActor
 enum ScreenPlacement {
     /// The screen holding the focused window, approximated by the caret or the mouse.

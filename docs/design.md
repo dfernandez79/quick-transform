@@ -63,7 +63,7 @@ Commands are triggered by global shortcuts. Several commands can share one short
 
 ### 3.3 Feedback pill
 
-The pill is a small floating capsule, by default at the top-center of the screen that holds the focused window. Its position is configurable: top-center, near the caret, or bottom-center.
+The pill is a small floating Liquid Glass capsule, by default at the top-center of the screen that holds the focused window. Its position is configurable: top-center, near the caret, or bottom-center.
 
 | State | Shows | Behavior |
 |---|---|---|
@@ -72,17 +72,49 @@ The pill is a small floating capsule, by default at the top-center of the screen
 | Notice | ⓘ · e.g. "Focus changed. Result copied to clipboard." | Fades out after about 4 s. Hovering keeps it visible. |
 | Error | ⚠ · short message · **Log** · **Retry** · **Dismiss** | Stays until the user dismisses it. Esc does not dismiss it, because the pill never takes focus. |
 
+Errors have a soft red light at the edges that fades in and then dims. From one state to the next, the pill changes size smoothly while the messages cross-fade. With Reduce Motion on, both changes are instant.
+
+Long messages wrap, up to four lines. The tooltip and the log have the whole message.
+
 The pill never activates Quick Transform, so it never steals focus or the selection from the target app.
 
 ### 3.4 Menu bar
 
 The menu-bar icon reflects the current state: idle, or running with an activity indicator. Its menu contains:
 
-- Commands, with a submenu to run each command on the current selection.
-- Recent runs, which opens the log.
+- Show Commands, which opens the commands panel (§3.5).
+- Edit Commands… (§3.6).
 - Settings…
+- Copy last result.
+- Recent runs, which opens the log.
 - Pause shortcuts
+- Debug, with read and write overrides for this Mac, a fake provider, and the welcome window.
 - Quit
+
+### 3.5 Commands panel
+
+A small floating utility window that lists the enabled commands.
+
+- **Groups.** A divider that ends in the shortcut sits above the commands that share it. A command's digit is on the right of its row. A command alone on its shortcut has no digit, because the shortcut runs it directly. Commands without a shortcut come last.
+- **Keycaps.** Shortcuts are drawn one key at a time. `⌃⌥⇧⌘` together is drawn as `✦` (Hyper). This is display only: `config.json` stores the four modifiers.
+- **Running.** Click a command to run it on the current selection, or drag text onto it.
+- **Dropped text** replaces the original only when it is exactly the frontmost app's selection, as read over AX. Otherwise the result is copied, because there is no known place to write it.
+- **Size.** The height fits the commands up to a maximum, then the list scrolls. The top edge stays where the user put it.
+- **Focus.** The panel is a `.nonactivatingPanel` that never becomes key, so the target app stays active and gets the run's ⌘C and ⌘V.
+- **Only the list.** It has no search or edit controls. Editing is in the menu bar menu.
+
+### 3.6 Edit Commands
+
+A regular window: the same grouped list, in a sidebar that can be collapsed, beside the command editor. Search and the Add button are at the top of the sidebar. Dragging a command within a group changes its digit, and dragging it to another group gives it that group's shortcut. Moves and deletions can be undone.
+
+The editor shows what identifies the command at the top, and the rest in three tabs:
+
+- **Top.** The command's name is the only visible title: the window hides its own. Clicking it turns it into a text field. Beside it is the Enabled switch, and below it the shortcut.
+- **Prompt.** One text field, with a menu that inserts placeholders at the cursor.
+- **Model.** The provider. OpenRouter adds the model and reasoning effort.
+- **Behavior.** Text or image, where the result goes, what to do when nothing is selected, the timeout, and the clean-up options (text only).
+
+A tab with a problem gets an orange dot, because the problem may be out of sight. A missing OpenRouter model or key gets no dot; the Model tab explains it. There is no Test area: to try a command, select text in any app and run it. Temperature and the output token limit can only be set in `config.json`.
 
 ## 4. Architecture
 
@@ -164,6 +196,7 @@ This is the core risk, and the main reason the app exists. Every strategy below 
    2. **Wait for the physical modifiers to be released.** Poll `CGEventSource.flagsState(.combinedSessionState)` for up to about 500 ms. Otherwise the user's held `⌃⌥⇧` mixes into the synthetic `⌘C`. As a second safeguard, post `⌘C` with explicit flags (`.maskCommand` only) through a private `CGEventSource`.
    3. Post `⌘C`. Poll `changeCount` for a change, up to about 400 ms (configurable).
    4. Read the string, then **restore the original pasteboard contents**.
+   When AX says the selection is empty, ask again 150 ms later, then stop without ⌘C: with nothing selected, some editors copy the whole line. The exception is a field that AX says has no text at all. VS Code can report that for a file full of text and never correct it, so ⌘C is tried, and a copy that looks like one whole line is rejected.
 4. **Refuse secure fields.** If the focused element's role or subrole is `AXSecureTextField`, show an error pill and do nothing.
 
 A dictionary keyed by bundle id records per-app quirks: `preferCopy`, `preferPaste`, `copyTimeout`. A small built-in default list ships for apps known to misreport AX (filled in during the Phase 1 spike), and the user can add to it.
@@ -238,7 +271,7 @@ The chooser must take digit, arrow, Return, and Esc keys **without activating th
 
 ### 6.3 Numbering
 
-Commands in a group are ordered by the user, and positions 1–9 get digits. Groups with more than 9 commands still work with the arrow keys. The numbering is stable: reordering in Settings changes the numbers, and the chooser always shows them.
+Commands in a group are ordered by the user, and positions 1–9 get digits. Groups with more than 9 commands still work with the arrow keys. The numbering is stable: reordering in Edit Commands changes the numbers, and the chooser always shows them.
 
 ## 7. Commands
 
@@ -265,29 +298,19 @@ enum Action: Codable {
 struct PromptAction: Codable {
   var provider: ProviderID         // .appleOnDevice | .openRouter
   var model: String                // OpenRouter model slug; ignored for Apple
-  var instructions: String         // system prompt
-  var template: String             // "Fix the grammar:\n\n{{selection}}"
+  var prompt: String               // "Fix the grammar:\n\n{{selection}}"
   var effort: ReasoningEffort?     // none | minimal | low | medium | high
-  var temperature: Double?
-  var maxOutputTokens: Int?
-  var context: ContextOptions
+  var temperature: Double?         // config.json only; nil = the model's default
+  var maxOutputTokens: Int?        // config.json only
   var resultKind: ResultKind       // .text | .image
-  var postProcess: PostProcess     // trim, strip ``` fences, strip "Here is…" preamble
-}
-
-struct ContextOptions: Codable {
-  var appName: Bool                // {{app}}
-  var windowTitle: Bool            // {{window_title}}
-  var url: Bool                    // {{url}} — browsers, via AX/AppleScript
-  var clipboard: Bool              // {{clipboard}}
-  var surroundingText: Int?        // N chars before/after the selection, via AX {{before}} / {{after}}
-  var dateTime: Bool               // {{date}}
+  var postProcess: PostProcess     // trim, match the last line break
 }
 ```
 
 - **Group key.** A group is the `KeyCombo`. The "multiple commands per shortcut" feature is derived from the commands themselves, so it needs no separate entity.
-- **Template rendering.** Placeholders use `{{name}}` syntax. If a template has no `{{selection}}`, the selection is appended after a blank line. An unknown placeholder is a validation error in Settings, not at run time.
-- **Context** means the extra information the command may send to the model. It is opt-in per command, because it can leak data (see §11).
+- **Placeholders.** `{{selection}}`, `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{date}}`, `{{before:10}}` and `{{after:10}}`. The number is how many lines to send from before or after the selection (10 if left out), from at most 4,000 characters on each side. `{{url}}` is only ever an http or https address: outside a web page it is empty, so file paths are never sent. If a prompt has no `{{selection}}`, the selection is appended after a blank line. The editor reports unknown placeholders; at run time they are left as written.
+- **Context** means the extra information the command may send to the model. It is opt-in per command, because it can leak data (see §11): the app collects only what the prompt has a placeholder for.
+- **Version 1 files** had `instructions`, `template` and `context` switches. They are read as one prompt. A placeholder whose switch was off is removed, so upgrading never sends more than before. The file is rewritten as version 2 on the next edit.
 
 ### 7.2 Storage
 
@@ -329,10 +352,11 @@ enum ModelResult { case text(String), image(Data, uti: UTType) }
 
 ### 9.1 Apple Foundation Models (on device)
 
-- **API.** `LanguageModelSession(instructions:)` and `respond(to:options:)`, with `GenerationOptions` for temperature and maximum response tokens. A new session is created for every run; runs share no history.
+- **One message.** The whole prompt is sent as a single user message, on both providers. Sending the text before the selection as the session's instructions, and the selection alone as the message, made the on-device model answer the selection instead of transforming it ("What is the capital of France?" was summarized as "Paris").
+- **API.** `LanguageModelSession` and `respond(to:options:)`, with `GenerationOptions` for temperature and maximum response tokens. A new session is created for every run; runs share no history.
 - **Availability.** Check `SystemLanguageModel.default.availability`. The model is unavailable when the device is ineligible, Apple Intelligence is turned off, or model assets are still downloading. Commands that use the on-device model show this reason in Settings and in the error pill.
 - **Context limit.** The context is small: Apple documents 4096 tokens per session, and the code should read `SystemLanguageModel.contextSize` rather than hard-code it.
-  - Before calling the model, estimate the token count of instructions + prompt + expected output.
+  - Before calling the model, estimate the token count of the prompt and the expected output.
   - If the input is too large, fail fast with "Selection too long for the on-device model. Use an OpenRouter model."
   - Overflow can still throw at run time; map that error to the same message.
 - **Settings.** `effort` and `model` do not apply to this provider and are hidden in the UI.
@@ -381,8 +405,9 @@ enum ModelResult { case text(String), image(Data, uti: UTType) }
 Post-processing for text output (each step can be turned off per command):
 
 1. Trim whitespace.
-2. If the whole response is wrapped in a single code fence, remove the fence.
-3. Keep the trailing newline only if the original selection had one.
+2. Keep the trailing newline only if the original selection had one.
+
+Nothing else is removed. Whether the answer may have a lead-in ("Here is…") or a code fence is up to the prompt.
 
 Replacement keeps undo working (§5.3). Clipboard output intentionally **does not** restore the old clipboard.
 
@@ -397,12 +422,16 @@ Replacement keeps undo working (§5.3). Clipboard output intentionally **does no
 
 ## 12. Settings UI (SwiftUI)
 
-| Tab | Contents |
+Commands have their own window (§3.6). The command editor has: name, shortcut recorder, provider, model picker, effort, prompt with placeholder insertion menu, result kind, output mode, empty-selection policy, timeout, and clean-up options.
+
+A standard macOS settings window (AppKit's toolbar tab style): an icon per page, the page's name as the window title, and a height that fits the page.
+
+| Page | Contents |
 |---|---|
-| **Commands** | Sidebar list grouped by shortcut, with drag to reorder (this sets the digit). The editor has: name, shortcut recorder, provider, model picker, effort, instructions, template with placeholder insertion menu, context toggles, result kind, output mode, empty-selection policy, timeout. It also has a **Test** button that runs the command on sample text inside Settings. |
-| **Providers** | OpenRouter key (Keychain), "Verify key" button, credit balance (if the API exposes it), Apple Intelligence availability status. |
-| **Behavior** | Pill position, write method default, per-app overrides table, copy/paste timeouts. |
-| **General** | Launch at login, permissions status with "Open System Settings" buttons, config file location ("Reveal in Finder"). |
+| **General** | Launch at login, pill position (small pictures of the screen, like Appearance in System Settings), permissions status with "Open System Settings" buttons, config file location ("Reveal in Finder"). |
+| **Providers** | OpenRouter key (Keychain), "Verify Key" button, credit balance (if the API exposes it), Apple Intelligence availability status. |
+| **Behavior** | Read and write method defaults, copy/paste timeouts, results. |
+| **Apps** | Per-app overrides. |
 
 ## 13. Testing strategy
 

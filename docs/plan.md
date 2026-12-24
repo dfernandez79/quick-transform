@@ -59,7 +59,7 @@ Legend: `[ ]` todo · `(Core)` = `QuickTransformCore` package, unit tested · `(
 - [ ] `Command`, `Action`, `PromptAction`, `ContextOptions`, `OutputMode`, `ResultKind`, `EmptySelectionPolicy`, `KeyCombo`, all `Codable` (design §7.1).
 - [ ] `ConfigStore`: JSON at `~/Library/Application Support/QuickTransform/config.json`, with a `version` field and migrations. Write atomically and watch the file for external edits.
 - [ ] Validation: an unknown placeholder, image + replace, or a missing key for an OpenRouter command each produce a typed validation error.
-- [ ] `TemplateRenderer`: `{{selection}}` (appended when absent), `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{before}}`, `{{after}}`, `{{date}}`.
+- [ ] `TemplateRenderer`: `{{selection}}` (appended when absent), `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{before:10}}`, `{{after:10}}`, `{{date}}`.
 - [ ] `ContextCollector` (App): collects only the context each command enabled.
 - [ ] Seed the starter commands on first launch.
 - [ ] Run state machine (Core): idle → capturing → choosing → running → finishing, plus cancel and error.
@@ -81,7 +81,7 @@ Legend: `[ ]` todo · `(Core)` = `QuickTransformCore` package, unit tested · `(
   - error mapping (401/402/429/timeout);
   - `URLSession` cancellation when the run task is cancelled.
 - [ ] Before coding the image path, check the *to verify* items in design §9 against the current OpenRouter and Apple docs. Save the request and response fixtures in `Core` tests.
-- [ ] Post-processing (Core): trim, strip a wrapping code fence, match the selection's trailing newline.
+- [ ] Post-processing (Core): trim, match the selection's trailing newline.
 - [ ] Per-command timeout.
 
 **Exit:** "Fix grammar" works end to end with both providers in TextEdit and Safari. Cancelling with ✕ stops the network request. Error pills show the mapped messages.
@@ -123,7 +123,7 @@ Legend: `[ ]` todo · `(Core)` = `QuickTransformCore` package, unit tested · `(
   - OpenRouter model picker (`/api/v1/models`, cached, filtered by output modality) plus a manual slug field;
   - placeholder insert menu;
   - inline validation errors;
-  - **Test** button, which runs the command on sample text and shows the output in place.
+  - ~~**Test** button~~ Dropped: commands are tried on real text in any app (design §3.6).
 - [ ] Labels on each command: "On device" or "Sends text to OpenRouter".
 - [ ] **Providers tab:** key entry and verify, Apple Intelligence availability.
 - [ ] **Behavior tab:** pill position, default write method, per-app overrides table, timeouts.

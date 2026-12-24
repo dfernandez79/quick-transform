@@ -423,11 +423,14 @@ Replacement keeps undo working (§5.3). Clipboard output intentionally **does no
 
 Commands have their own window (§3.6). The command editor has: name, shortcut recorder, provider, model picker, effort, prompt with placeholder insertion menu, result kind, output mode, empty-selection policy, timeout, and clean-up options.
 
-| Tab | Contents |
+A standard macOS settings window (AppKit's toolbar tab style): an icon per page, the page's name as the window title, and a height that fits the page.
+
+| Page | Contents |
 |---|---|
-| **Providers** | OpenRouter key (Keychain), "Verify key" button, credit balance (if the API exposes it), Apple Intelligence availability status. |
-| **Behavior** | Pill position, write method default, per-app overrides table, copy/paste timeouts. |
 | **General** | Launch at login, permissions status with "Open System Settings" buttons, config file location ("Reveal in Finder"). |
+| **Providers** | OpenRouter key (Keychain), "Verify Key" button, credit balance (if the API exposes it), Apple Intelligence availability status. |
+| **Behavior** | Pill position, read and write method defaults, copy/paste timeouts, results. |
+| **Apps** | Per-app overrides. |
 
 ## 13. Testing strategy
 

@@ -62,7 +62,7 @@ struct OnboardingView: View {
 
             Spacer()
             HStack {
-                Button("Open Settings") { model.windows.showSettings() }
+                Button("Open Settings") { model.windows.showSettings(.providers) }
                 Spacer()
                 Button("Done") {
                     UserDefaults.standard.set(true, forKey: "onboardingDone")

@@ -208,13 +208,12 @@ final class WindowManager {
         present(editCommandsWindow)
     }
 
-    func showSettings() {
+    func showSettings(_ page: SettingsPage? = nil) {
         guard let model else { return }
-        if settingsWindow == nil {
-            settingsWindow = makeWindow(title: "Quick Transform Settings", size: NSSize(width: 680, height: 560),
-                                        view: SettingsView().environment(model))
-        }
-        present(settingsWindow)
+        let window = settingsWindow ?? SettingsTabController.makeWindow(model: model)
+        settingsWindow = window
+        if let page { (window.contentViewController as? SettingsTabController)?.show(page) }
+        present(window)
     }
 
     func showLog(selecting id: UUID?) {

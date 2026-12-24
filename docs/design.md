@@ -4,7 +4,7 @@ Status: draft · Date: 2026-11-15
 
 ## 1. Summary
 
-Quick Transform is a native macOS menu-bar app written in Swift. It takes the text selected in the frontmost app, runs a command on it (usually an AI prompt), shows a small pill while the command runs, and then puts the result back: it either replaces the selection or copies the result to the clipboard.
+Quick Transform is a native macOS menu-bar app written in Swift. It takes the text selected in the frontmost app, runs a command on it (an AI prompt or a script), shows a small pill while the command runs, and then puts the result back: it either replaces the selection or copies the result to the clipboard.
 
 Commands are triggered by global shortcuts. Several commands can share one shortcut. When they do, a numbered chooser appears, and `shortcut` + `digit` runs a command directly.
 
@@ -21,6 +21,7 @@ Commands are triggered by global shortcuts. Several commands can share one short
 - Run a command on the current selection from a global shortcut, with no mouse needed.
 - Let several commands share one shortcut, with a keyboard-driven chooser and `shortcut` + `N` direct selection.
 - Support AI prompt commands with a choice of provider (Apple Foundation Models on device, or OpenRouter), model, reasoning effort, and context.
+- Support commands written in JavaScript, which can combine AI models, other commands, the network and the shell (§7.3).
 - Show visible, non-intrusive feedback while a command runs. Errors stay on screen until the user dismisses them, and the user can open the log from them.
 - Output either replaces the selection or goes to the clipboard. Image output is supported through the clipboard.
 - Never lose the user's text or clipboard contents.
@@ -107,14 +108,15 @@ A small floating utility window that lists the enabled commands.
 
 A regular window: the same grouped list, in a sidebar that can be collapsed, beside the command editor. Search and the Add button are at the top of the sidebar. Dragging a command within a group changes its digit, and dragging it to another group gives it that group's shortcut. Moves and deletions can be undone.
 
-The editor shows what identifies the command at the top, and the rest in three tabs:
+The editor shows what identifies the command at the top, and the rest in two tabs:
 
 - **Top.** The command's name is the only visible title: the window hides its own. Clicking it turns it into a text field. Beside it is the Enabled switch, and below it the shortcut.
-- **Prompt.** One text field, with a menu that inserts placeholders at the cursor.
-- **Model.** The provider. OpenRouter adds the model and reasoning effort.
-- **Behavior.** Text or image, where the result goes, what to do when nothing is selected, the timeout, and the clean-up options (text only).
+- **Transformation.** One menu chooses what does the work: Apple on device, OpenRouter, or JavaScript.
+  - For an AI model: the model and reasoning effort (OpenRouter only), then the prompt, with a menu that inserts placeholders at the cursor.
+  - For JavaScript: a monospaced editor with syntax colors. Errors show their line number. A line below it lists what the script can use.
+- **Behavior.** Where the result goes, what to do when nothing is selected, and the timeout. Prompts add text or image, and the clean-up options. Scripts add a switch for each permission (§7.3).
 
-A tab with a problem gets an orange dot, because the problem may be out of sight. A missing OpenRouter model or key gets no dot; the Model tab explains it. There is no Test area: to try a command, select text in any app and run it. Temperature and the output token limit can only be set in `config.json`.
+A tab with a problem gets an orange dot, because the problem may be out of sight. A missing OpenRouter model or key gets no dot; the Transformation tab explains it. A script that names something its switches don't allow gets one too. There is no Test area: to try a command, select text in any app and run it. Temperature and the output token limit can only be set in `config.json`.
 
 ## 4. Architecture
 
@@ -128,7 +130,7 @@ A tab with a problem gets an orange dot, because the problem may be out of sight
 │                 (AX read · ⌘C fallback)            │    │              ├─ PromptRunner        │
 │                          ▲                         │    │              │    ├─ AppleFMProvider│
 │                          │ replace                 │    │              │    └─ OpenRouterProvider
-│                          └──── OutputService ◄─────┘    │              └─ ShellRunner (later) │
+│                          └──── OutputService ◄─────┘    │              └─ ScriptRunner        │
 │                                (⌘V / AX write /         ▼                                     │
 │                                 clipboard)          PillController (NSPanel)                  │
 │                                                         RunLog                                │
@@ -292,7 +294,7 @@ struct Command: Codable, Identifiable {
 
 enum Action: Codable {
   case prompt(PromptAction)
-  case shell(ShellAction)          // later phase: stdin = selection, stdout = result
+  case script(ScriptAction)
 }
 
 struct PromptAction: Codable {
@@ -304,6 +306,12 @@ struct PromptAction: Codable {
   var maxOutputTokens: Int?        // config.json only
   var resultKind: ResultKind       // .text | .image
   var postProcess: PostProcess     // trim, match the last line break
+}
+
+struct ScriptAction: Codable {
+  var script: String               // a list of lines in config.json
+  var permissions: Set<Permission> // empty by default
+  var hosts: [String]              // for .network; empty means any host
 }
 ```
 
@@ -320,6 +328,84 @@ struct PromptAction: Codable {
   - the file is watched, and the app reloads it when it changes.
 - **Secrets.** API keys go in the Keychain only, never in the JSON.
 - **Starter commands.** The app ships with "Fix grammar", "Summarize", "Make concise", and "Translate to English".
+
+### 7.3 Scripts
+
+Status: designed, not built yet (plan, Phases 10–13). Mockup: <https://claude.ai/artifact/86UJAd6kJdFfyW1oyGVd43>. Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
+
+A script is a JavaScript module whose default export is the transformation. It may be `async`.
+
+```js
+export default async function (input, tools) {
+  const mermaid = await tools.generateText({
+    provider: "openRouter",
+    model: "vendor/model",
+    prompt: "Write a Mermaid diagram for this text. Return only the code.\n\n" + input.selection,
+  });
+  const png = await tools.shell("mmdc --input - --output - --outputFormat png", {
+    stdin: mermaid,
+    output: "bytes",
+  });
+  return { type: "image/png", data: png.stdout };
+}
+```
+
+**In config.json** the script is a list of lines, so it stays readable and diffs well. A single string is read too.
+
+```json
+"action": {
+  "type": "script",
+  "script": [
+    "export default function (input) {",
+    "  return input.selection.toUpperCase();",
+    "}"
+  ],
+  "permissions": ["url", "network"],
+  "hosts": ["api.github.com"]
+}
+```
+
+**Input and tools.** Everything except the selection and the date needs a permission. All are off in a new script.
+
+| Permission | Gives the script |
+|---|---|
+| (always) | `input.selection`, `input.date` |
+| `app` | `input.app`, `input.windowTitle` |
+| `url` | `input.url`, a web address or empty, as for `{{url}}` |
+| `clipboard` | `input.clipboard` |
+| `surroundingText` | `input.before`, `input.after`, up to 4,000 characters each |
+| `models` | `tools.generateText(options)`, `tools.generateImage(options)` |
+| `commands` | `tools.runCommand(name, text)` |
+| `network` | `tools.fetch(url, options)`, `https` only, limited to `hosts` when it is not empty, redirects included |
+| `shell` | `tools.shell(command, options)` |
+
+- Using something that is off stops the run: "This script needs Shell. Turn it on in Behavior." The editor also warns when it sees the name.
+- Context is read before the script starts, so it matches the moment the shortcut was pressed.
+- `generateText` and `generateImage` take `provider`, `model`, `prompt`, `effort`, `temperature` and `maxOutputTokens`. Images need OpenRouter. `generateImage` returns a result the script can return as it is.
+- `runCommand` finds a command by its exact name. A missing or duplicated name is an error, and renaming a command warns if a script mentions it. It returns the command's result and never writes it anywhere. A script it runs keeps its own permissions and needs its own approval. Its context comes from the app the run started in. A command that is already running further up the chain is an error, so loops end.
+- `shell` runs the user's login shell (`$SHELL -l -c`) in the home folder. `stdin` is text or bytes. It returns `stdout` and `stderr` as text; `output: "bytes"` makes `stdout` a `Uint8Array`. A non-zero exit status is an error, with stderr in the log. Text should go in through `stdin`: placed inside the command, it could be run as code.
+
+**Results.** A script returns one of these:
+
+- A string, used exactly as returned. Only plain text can replace the selection.
+- `{ type, data }`, where `type` is a MIME type and `data` is a string or bytes.
+- A list of them: the same thing in several formats, such as an SVG and a PNG. They go on the clipboard as one item, and the app that pastes picks one.
+
+§10 says where each one goes.
+
+**Approval.** config.json says which permissions a script asks for. Each Mac approves the exact script, permissions and hosts, and keeps that in `LocalState` ([ADR 2](adr/0002-approve-scripts-per-mac.md)).
+
+- A command created in the app starts approved, and editing it in the app keeps it approved.
+- A script that arrived or changed outside the app doesn't run. The pill says it needs approval, and **Review** shows what it asks for, what is new, and the code.
+- While a script waits for approval, editing it doesn't approve it.
+
+**Engine.** QuickJS-ng, vendored and running inside the app, off the main thread ([ADR 1](adr/0001-quickjs-for-scripts.md)).
+
+- Each run gets a new engine that is released when it ends. Nothing is kept between runs.
+- "Stop after" covers the whole run, nested commands included. Stopping or cancelling interrupts the script, cancels its requests, and ends the shell processes it started.
+- Memory is limited, so a runaway script fails instead of slowing down the Mac.
+- `console.log` is added to the run's log entry, under the same rule as other text (§11).
+- Not included: imports and npm packages, `Intl`, and timers.
 
 ## 8. Platform, permissions, distribution
 
@@ -398,12 +484,20 @@ enum ModelResult { case text(String), image(Data, uti: UTType) }
 
 ## 10. Results
 
-| `resultKind` | `output = replace` | `output = clipboard` |
+| Result | `output = replace` | `output = clipboard` |
 |---|---|---|
 | text | Paste (or AX write) over the selection | `NSPasteboard` string |
 | image | **Not allowed**: Settings forces clipboard | `NSPasteboard` PNG plus a file promise. Optionally also saved to `~/Downloads/QuickTransform/`. |
+| other types (scripts only) | **Not allowed**: always the clipboard | `NSPasteboard` data under the type macOS has for the MIME type, such as `public.svg-image` |
 
-Post-processing for text output (each step can be turned off per command):
+For results with a type (§7.3):
+
+- `text/plain` is the same as a plain string.
+- PNG, JPEG and other bitmap images are written as PNG. SVG and PDF are kept as they are. SVG is not converted to PNG automatically: macOS leaves out HTML inside an SVG, which would lose the labels of many Mermaid diagrams.
+- Text formats, such as SVG and HTML, also put their source on the clipboard as plain text, unless the script returned its own `text/plain`.
+- A type macOS doesn't know, or image data that can't be read, is an error.
+
+Post-processing for text output of prompts (each step can be turned off per command):
 
 1. Trim whitespace.
 2. Keep the trailing newline only if the original selection had one.
@@ -419,6 +513,7 @@ Replacement keeps undo working (§5.3). Clipboard output intentionally **does no
   - Diagnostics also go to `os.Logger` (subsystem `app.quicktransform`). Private values use `privacy: .private`.
 - **Retry.** Re-runs with the captured input. Retry does not capture again, because the selection may have changed.
 - **Network disclosure.** Text sent to OpenRouter leaves the device. Settings labels each command "On device" or "Sends text to OpenRouter (model X)".
+- **Scripts.** A script can only send text anywhere through a permission the user approved on this Mac (§7.3). The log lists the tools a run used.
 - **Key handling.** The key is read from the Keychain only at request time.
 
 ## 12. Settings UI (SwiftUI)
@@ -458,7 +553,7 @@ A standard macOS settings window (AppKit's toolbar tab style): an icon per page,
 ## 14. Assumptions and open questions
 
 1. **"Context configuration"** is read here as *which extra context gets sent with the prompt* (app, window title, URL, clipboard, surrounding text). If it meant model context-window size or conversation memory, §7.1 changes.
-2. **"Executes a command"** is read as AI prompts first, with shell commands (selection on stdin, stdout as result) as a second action kind in a later phase. Are shell commands wanted in v1?
+2. **Shell commands.** Settled: there is no shell action. Scripts reach the shell through a permission (§7.3).
 3. **Digit timing.** Both "still holding modifiers" and "released, then digit" are accepted. Is a chooser that never auto-closes acceptable, or should it time out (e.g. after 5 s)?
 4. **Image output** goes to the clipboard only. Is pasting an image into rich-text targets wanted as a `replace` option later?
 5. **Concurrency.** One run at a time in v1. Is that acceptable?
@@ -474,6 +569,7 @@ A standard macOS settings window (AppKit's toolbar tab style): an icon per page,
 
 ## 15. References
 
+- QuickJS-ng: <https://github.com/quickjs-ng/quickjs>
 - Apple, Foundation Models: <https://developer.apple.com/documentation/foundationmodels>
 - Apple, Managing the context window: <https://developer.apple.com/documentation/foundationmodels/managing-the-context-window>
 - OpenRouter, Image generation: <https://openrouter.ai/docs/guides/overview/multimodal/image-generation>

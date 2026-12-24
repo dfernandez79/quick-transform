@@ -258,6 +258,7 @@ struct ScriptCases {
             Driver.cmd(.v)
             Driver.pause(ms: 1500)
             Driver.setClipboard("")
+            Driver.screenshot("paste-\(target.bundleID)-\(name)")
             let text = Driver.readAll() ?? ""
             let types = Set(Driver.pasteboard.types?.map(\.rawValue) ?? [])
             let markup = Driver.pasteboard.string(forType: .html) ?? ""

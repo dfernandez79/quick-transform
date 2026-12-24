@@ -189,7 +189,7 @@ Design §7.3. Core work is test-first.
 
 - [x] Write any type macOS knows, several formats as one item, and source text for text formats (design §10).
 - [x] The success pill shows a thumbnail when one of the formats is an image.
-- [ ] Try pasting an SVG, a PNG and both together in several apps, and record the results in `docs/app-matrix.md`.
+- [x] Try pasting an SVG, a PNG and both together in several apps, and record the results in `docs/app-matrix.md`.
 - [x] Example scripts in the README, including Mermaid to PNG run with the real `mmdc`.
 
 **Exit:** The Mermaid example puts a diagram with its labels on the clipboard, and it pastes as an image.

@@ -43,18 +43,25 @@ These must fall back to the clipboard and show a notice. Nothing may be pasted i
 
 ## Pasting script results
 
-What each app makes of the formats a script can return (VM run, 2026-12-24, `scripts/vm-test.sh run --only paste`). The app chooses the format, so these are not passes or failures. An SVG alone also puts its source on the clipboard as plain text. Rich text in TextEdit is not recorded yet.
+What each app makes of the formats a script can return (VM run, 2026-12-24, `scripts/vm-test.sh run --only paste`). The app chooses the format, so these are not passes or failures. An SVG alone also puts its source on the clipboard as plain text.
 
 | App | SVG | PNG | SVG and PNG | HTML |
 |---|---|---|---|---|
+| TextEdit, rich text with attachments (RTFD) | its source | an image | an image | formatted text |
 | Notes | its source | an image | an image | formatted text |
 | Safari contenteditable | its source | an image | an image | formatted text |
 | Chrome contenteditable | its source | an image | an image | formatted text |
 | VS Code | its source | nothing | its source | its source |
 
-So a script that wants a picture everywhere returns a PNG, alone or next to the SVG.
+So a script that wants a picture returns a PNG, alone or next to the SVG.
+
+In a plain RTF document the harness got nothing after pasting a PNG. The likely reason is that TextEdit asks to convert the document first; this was not looked at on screen.
 
 ## Automated VM results
+
+### 2026-12-24 · fake provider · 54 passed, 0 failed
+
+The matrix again, after scripts were added, split over two VMs: the same apps, the read-only targets, the chooser and cancelling (38 cases), the script tools (11) and the paste checks above (5). The other script cases passed in earlier runs the same day.
 
 ### 2026-11-27 (second run) · macOS 27.2 (26B123) · fake provider · 36 passed, 0 failed
 

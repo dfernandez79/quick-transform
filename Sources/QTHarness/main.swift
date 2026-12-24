@@ -19,7 +19,7 @@ func option(_ name: String) -> String? {
 }
 let outDir = URL(fileURLWithPath: option("--out") ?? FileManager.default.temporaryDirectory.appendingPathComponent("qt-results").path)
 /// Comma-separated target names, "chooser", "cancel", "scripts", "scripts-ui", "scripts-tools",
-/// "scripts-formats" or "paste".
+/// "scripts-formats", "paste" or "paste-rich" (only TextEdit).
 let only = option("--only").map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
 
 func log(_ s: String) {
@@ -125,13 +125,13 @@ if only == nil || !only!.isDisjoint(with: ["scripts", "scripts-ui", "scripts-too
     Driver.quit("com.apple.TextEdit")
 }
 
-if only == nil || only!.contains("paste") {
+if only == nil || only!.contains("paste") || only!.contains("paste-rich") {
     let rich = Target(name: "TextEdit (rich text)", bundleID: "com.apple.TextEdit", kind: .editable) { f in
         guard Driver.open(f.richFile, app: "TextEdit"), Driver.wait(10, { Driver.focusedRole() == "AXTextArea" }) else { return "could not open TextEdit" }
         return nil
     }
     let names: Set = ["Notes", "Safari contenteditable", "Chrome contenteditable", "VS Code"]
-    for t in [rich] + targets.filter({ names.contains($0.name) }) where t.installed {
+    for t in [rich] + targets.filter({ names.contains($0.name) }) where t.installed && (only?.contains("paste-rich") != true || t.name == rich.name) {
         _ = t.prepare(fixtures) // warm-up, as above
         Driver.pause(ms: 3000)
         record(ScriptCases.paste(t, fixtures))

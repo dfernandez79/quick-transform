@@ -173,6 +173,9 @@ public struct Config: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? Config.currentVersion
         commands = try c.decodeIfPresent([Command].self, forKey: .commands) ?? []
+        // A command copied by hand has the id of the first. Edits and approvals need one each.
+        var seen: Set<UUID> = []
+        for i in commands.indices where !seen.insert(commands[i].id).inserted { commands[i].id = UUID() }
         settings = try c.decodeIfPresent(AppSettings.self, forKey: .settings) ?? AppSettings()
     }
 

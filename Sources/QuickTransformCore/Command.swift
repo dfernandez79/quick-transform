@@ -16,6 +16,15 @@ public enum EmptySelectionPolicy: String, Codable, Sendable, CaseIterable {
     case abort
     case useClipboard
     case selectAll
+
+    /// Its name in the editor.
+    public var label: String {
+        switch self {
+        case .abort: "Show an error"
+        case .useClipboard: "Use the clipboard"
+        case .selectAll: "Select all, then run"
+        }
+    }
 }
 
 public enum ProviderID: String, Codable, Sendable, CaseIterable {

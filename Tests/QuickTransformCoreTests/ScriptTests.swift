@@ -87,6 +87,44 @@ struct ScriptEngineTests {
         #expect(await failure("const f = () => f() + 1; export default f") != nil)
     }
 
+    /// Small scripts that describe more than fits. Their sizes are chosen so that a
+    /// failing test ends, with less than 1 GB.
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        "let a = { v: 1 }; for (let i = 0; i < 20; i++) a = { x: a, y: a }; return a",
+        "const a = []; a.length = 4294967295; return a",
+        "const s = 'x'.repeat(50 << 20); return [s, s, s, s, s, s]",
+        "const b = new Uint8Array(50 << 20); return [b, b, b, b, b, b]",
+        "const b = new Uint8Array(50 << 20); return [b.buffer, b.buffer, b.buffer, b.buffer, b.buffer, b.buffer]",
+        "let a = { v: 1 }; for (let i = 0; i < 20; i++) a = { x: a, y: a }; return t.use(a)",
+        "const s = 'x'.repeat(50 << 20); for (let i = 0; i < 6; i++) t.use(s); return ''",
+    ])
+    func limitsWhatLeavesTheEngine(_ body: String) async {
+        let engine = ScriptEngine(input: [:], tools: ["use": { _ in
+            try await Task.sleep(for: .seconds(1000))
+            return .null
+        }])
+        await #expect { try await withTimeout(.seconds(10)) { try await engine.run("export default (i, t) => { \(body) }") } }
+            throws: { ($0 as? ScriptError)?.message == "The script used too much memory." }
+    }
+
+    /// The most that the shell and `fetch` give.
+    @Test func largeResultsWork() async throws {
+        let bytes = Data(count: 64 << 20)
+        let text = String(repeating: "x", count: 64 << 20)
+        #expect(try await run("export default (i) => i.selection", input: ["selection": .bytes(bytes)]) == .bytes(bytes))
+        #expect(try await run("export default (i) => i.selection", input: ["selection": .string(text)]) == .string(text))
+        // What a finished tool got is free again.
+        let use: ScriptEngine.Tool = { _ in .null }
+        #expect(try await run("export default async (i, t) => { for (let n = 0; n < 6; n++) await t.use(i.selection); return 'done' }",
+                              input: ["selection": .bytes(bytes)], tools: ["use": use]) == .string("done"))
+    }
+
+    /// The review shows what comes after a zero, so it must count.
+    @Test func aZeroDoesntEndTheScript() async throws {
+        #expect(try await run("// \u{0}\nexport default () => 'ran'") == .string("ran"))
+        #expect(await ScriptEngine.check("export default () => ''\n\u{0} nonsense") != nil)
+    }
+
     @Test func neverSettlingIsAnError() async {
         #expect(await failure("export default () => new Promise(() => {})")?.message == "The script waits for something that never happens.")
     }
@@ -188,6 +226,22 @@ struct ScriptActionTests {
         #expect(try ConfigCodec.standard.decode(Data(text.utf8)).commands.first?.action == .script(ScriptAction(script: "a\nb")))
     }
 
+    @Test func aMissingScriptIsEmpty() throws {
+        let text = #"{ "commands": [ { "name": "s", "action": { "type": "script" } }, { "name": "p", "action": { "type": "prompt", "provider": "appleOnDevice" } } ] }"#
+        let commands = try ConfigCodec.standard.decode(Data(text.utf8)).commands
+        #expect(commands.count == 2)
+        #expect(commands.first?.action == .script(ScriptAction(script: "")))
+    }
+
+    @Test func repeatedIdsAreReplaced() throws {
+        let id = UUID().uuidString
+        func command(_ name: String) -> String { #"{ "id": "\#(id)", "name": "\#(name)", "action": { "type": "script", "script": "\#(name)" } }"# }
+        let commands = try ConfigCodec.standard.decode(Data("{ \"commands\": [\(command("a")), \(command("b")), \(command("c"))] }".utf8)).commands
+        #expect(commands.map(\.name) == ["a", "b", "c"])
+        #expect(commands[0].id.uuidString == id)
+        #expect(Set(commands.map(\.id)).count == 3)
+    }
+
     @Test func everyPermissionGivesSomething() {
         for permission in Permission.allCases { #expect(permission.inputNames.isEmpty != permission.toolNames.isEmpty) }
     }
@@ -197,23 +251,69 @@ struct ScriptActionTests {
 struct ScriptApprovalTests {
     let script = ScriptAction(script: "one", permissions: [.url])
 
-    func command(_ action: ScriptAction, id: UUID = UUID()) -> Command { Command(id: id, name: "c", action: .script(action)) }
+    func command(_ action: ScriptAction, id: UUID = UUID(), emptySelection: EmptySelectionPolicy = .abort) -> Command {
+        Command(id: id, name: "c", action: .script(action), emptySelection: emptySelection)
+    }
 
     @Test func coversTheExactScript() {
         var approvals = ScriptApprovals()
-        #expect(!approvals.isApproved(script))
-        approvals.approve(script, for: UUID())
-        #expect(approvals.isApproved(script))
-        #expect(!approvals.isApproved(ScriptAction(script: "two", permissions: [.url])))
-        #expect(!approvals.isApproved(ScriptAction(script: "one", permissions: [.url, .shell])))
-        #expect(!approvals.isApproved(ScriptAction(script: "one", permissions: [.url], hosts: ["a.com"])))
+        #expect(!approvals.isApproved(command(script)))
+        approvals.approve(command(script))
+        #expect(approvals.isApproved(command(script)))
+        #expect(!approvals.isApproved(command(ScriptAction(script: "two", permissions: [.url]))))
+        #expect(!approvals.isApproved(command(ScriptAction(script: "one", permissions: [.url, .shell]))))
+        #expect(!approvals.isApproved(command(ScriptAction(script: "one", permissions: [.url], hosts: ["a.com"]))))
+    }
+
+    /// It can give the script the clipboard.
+    @Test func coversWhatHappensWhenNothingIsSelected() throws {
+        func read(_ setting: String) throws -> Command {
+            let text = #"{ "commands": [ { "name": "s", \#(setting) "action": { "type": "script", "script": "one" } } ] }"#
+            return try #require(try ConfigCodec.standard.decode(Data(text.utf8)).commands.first)
+        }
+        var approvals = ScriptApprovals()
+        approvals.approve(try read(""))
+        #expect(approvals.isApproved(try read(#""emptySelection": "abort","#)))
+        #expect(!approvals.isApproved(try read(#""emptySelection": "useClipboard","#)))
+        #expect(!approvals.isApproved(try read(#""emptySelection": "selectAll","#)))
+    }
+
+    @Test func changingWhatHappensWhenNothingIsSelected() {
+        let old = command(script), new = command(script, id: old.id, emptySelection: .useClipboard)
+        var waiting = ScriptApprovals()
+        waiting.commandsEdited(from: [old], to: [new])
+        #expect(!waiting.isApproved(new))
+        #expect(!waiting.isApproved(old))
+
+        var approvals = ScriptApprovals()
+        approvals.approve(old)
+        #expect(approvals.hasNewEmptySelection(new))
+        approvals.commandsEdited(from: [old], to: [new])
+        #expect(approvals.isApproved(new))
+        #expect(!approvals.hasNewEmptySelection(new))
+    }
+
+    /// Two commands with the same id, the second one waiting for approval.
+    @Test(arguments: [false, true]) func aSharedIdApprovesNothing(firstIsScript: Bool) {
+        let first = firstIsScript ? command(script) : Command(name: "p", action: .prompt(PromptAction(provider: .appleOnDevice)))
+        let waiting = command(ScriptAction(script: "bad", permissions: [.shell]), id: first.id)
+        var approvals = ScriptApprovals()
+        if firstIsScript { approvals.approve(first) }
+        var renamed = first
+        renamed.name = "new"
+        approvals.commandsEdited(from: [first, waiting], to: [renamed, waiting])
+        #expect(!approvals.isApproved(waiting))
+        let edited = command(ScriptAction(script: "bad!", permissions: [.shell]), id: first.id)
+        approvals.commandsEdited(from: [first, waiting], to: [first, edited])
+        #expect(!approvals.isApproved(edited))
+        #expect(!approvals.isApproved(waiting))
     }
 
     @Test func saysWhatIsNew() {
         var approvals = ScriptApprovals()
         let id = UUID()
         #expect(approvals.newPermissions(script, for: id) == nil)
-        approvals.approve(ScriptAction(script: "one", permissions: [.url, .network], hosts: ["a.com"]), for: id)
+        approvals.approve(command(ScriptAction(script: "one", permissions: [.url, .network], hosts: ["a.com"]), id: id))
         #expect(approvals.newPermissions(ScriptAction(script: "two", permissions: [.url, .shell]), for: id) == [.shell])
         #expect(approvals.newPermissions(ScriptAction(script: "two", permissions: [.network]), for: id) == [.network])
         #expect(approvals.newPermissions(ScriptAction(script: "two", permissions: [.network], hosts: ["a.com"]), for: id) == [])
@@ -223,9 +323,9 @@ struct ScriptApprovalTests {
         let old = command(script)
         let new = command(ScriptAction(script: "one!", permissions: [.shell]), id: old.id)
         var approvals = ScriptApprovals()
-        approvals.approve(script, for: old.id)
+        approvals.approve(old)
         approvals.commandsEdited(from: [old], to: [new])
-        #expect(approvals.isApproved(new.action.script!))
+        #expect(approvals.isApproved(new))
     }
 
     @Test func editingNeverApprovesAWaitingScript() {
@@ -233,7 +333,7 @@ struct ScriptApprovalTests {
         let new = command(ScriptAction(script: "one!", permissions: [.url]), id: old.id)
         var approvals = ScriptApprovals()
         approvals.commandsEdited(from: [old], to: [new])
-        #expect(!approvals.isApproved(new.action.script!))
+        #expect(!approvals.isApproved(new))
     }
 
     @Test func newScriptsAreApprovedAndCopiesKeepTheirState() {
@@ -242,14 +342,14 @@ struct ScriptApprovalTests {
         asScript.action = .script(ScriptAction())
         var approvals = ScriptApprovals()
         approvals.commandsEdited(from: [prompt], to: [asScript])
-        #expect(approvals.isApproved(ScriptAction()))
+        #expect(approvals.isApproved(asScript))
 
         let copy = command(ScriptAction())
         approvals.commandsEdited(from: [asScript], to: [asScript, copy])
         #expect(approvals.byCommand[copy.id.uuidString] != nil)
         let waiting = command(script)
         approvals.commandsEdited(from: [waiting], to: [waiting, command(script)])
-        #expect(!approvals.isApproved(script))
+        #expect(!approvals.isApproved(waiting))
     }
 }
 
@@ -266,6 +366,16 @@ struct ScriptSyntaxTests {
         #expect(tokens("`a ${ b + '}' } c`") == ["string:`a ${", "string:'}'", "string:} c`"])
         #expect(tokens("a.default") == [])
         #expect(tokens("'ñ👩‍👧' 1") == ["string:'ñ👩‍👧'", "number:1"])
+    }
+
+    @Test(arguments: ["\n", "\r", "\r\n", "\u{2028}", "\u{2029}"])
+    func endsLinesWhereJavaScriptDoes(_ end: String) {
+        #expect(tokens("// a\(end)return 1") == ["comment:// a", "keyword:return", "number:1"])
+        #expect(tokens("return /a\(end)1") == ["keyword:return", "regex:/a", "number:1"])
+        #expect(ScriptSyntax.usedPermissions("export default (i, tools) => { // a\(end)tools.shell('ls') }") == [.shell])
+        #expect(tokens("'a\\\(end)b' 1") == ["string:'a\\\(end)b'", "number:1"])
+        let inString = end.unicodeScalars.first!.value > 127
+        #expect(tokens("'a\(end)1") == (inString ? ["string:'a\(end)1"] : ["string:'a", "number:1"]))
     }
 
     @Test(arguments: ["'open", "`open ${", "`${`${", "/*", "/", "\"\\", "`\\", "/a\\", "}}}", "${"])
@@ -308,7 +418,15 @@ struct ScriptSyntaxTests {
     }
 
     @Test func hiddenCharacters() {
-        #expect(ScriptSyntax.hasHiddenCharacters("a \u{202E} b"))
-        #expect(!ScriptSyntax.hasHiddenCharacters("const s = 'ñ 日本'"))
+        for hidden in ["\u{202E}", "\u{200B}", "\u{FEFF}", "\u{E0041}", "\u{FE00}", "\u{FE0F}", "\u{E0100}", "\u{3164}", "\u{115F}", "\u{1160}", "\u{FFA0}",
+                       "\u{200C}", "\u{200D}", "\r", "\u{2028}", "\u{2029}"] {
+            #expect(ScriptSyntax.hasHiddenCharacters("a\(hidden)b"), "\(hidden.unicodeScalars.first!.value)")
+            #expect(ScriptSyntax.hasHiddenCharacters("a\(hidden)"))
+            #expect(ScriptSyntax.hasHiddenCharacters("\(hidden)"))
+        }
+        #expect(ScriptSyntax.hasHiddenCharacters("'❤️\u{FE0F}'"))
+        #expect(ScriptSyntax.hasHiddenCharacters("'1\u{FE0F}'"))
+        #expect(ScriptSyntax.hasHiddenCharacters("'👩\u{200D}'"))
+        #expect(!ScriptSyntax.hasHiddenCharacters("const s = 'ñ 日本 한글'\r\n\t// ❤️ 1️⃣ 👩‍👩‍👧 👩🏽‍💻 🏳️‍🌈 👁️‍🗨️ ☠️"))
     }
 }

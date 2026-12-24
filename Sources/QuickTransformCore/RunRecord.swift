@@ -40,23 +40,37 @@ public struct RunRecord: Codable, Sendable, Identifiable, Equatable {
     /// What a script printed with console.log. On disk only when "Keep full text
     /// in log" is on, since it can hold the text.
     public var console: [String]?
-    /// The error message comes from a script, so it can hold the text too.
+    /// A script wrote the error message or part of it, so it can hold the text too.
     public var errorIsFromScript: Bool?
+    /// What to keep instead of that message.
+    public var errorForLog: String?
     /// The line of the script with the error.
     public var errorLine: Int?
     /// The tools a script used, in the order of their first use.
     public var tools: [String]?
-    /// Present only when "Keep full text in log" is on.
+    /// Whether "Keep full text in log" was on when it ran. Nil in older records.
+    public var fullText: Bool?
+    /// Present only when `fullText` is on.
     public var inputText: String?
     public var outputText: String?
 
-    public init(id: UUID = UUID(), commandID: UUID, commandName: String, startedAt: Date = Date()) {
+    public init(id: UUID = UUID(), commandID: UUID, commandName: String, startedAt: Date = Date(), fullText: Bool = false) {
         self.id = id
         self.commandID = commandID
         self.commandName = commandName
         self.inputLength = 0
         self.startedAt = startedAt
         self.cancelled = false
+        self.fullText = fullText
+    }
+
+    public mutating func fail(_ error: any Error) {
+        errorMessage = error.localizedDescription
+        errorDetail = String(describing: error)
+        let error = error as? ScriptError
+        errorLine = error?.line
+        errorIsFromScript = error?.isFromScript == true ? true : nil
+        errorForLog = error?.forLog
     }
 
     public var succeeded: Bool { errorMessage == nil && !cancelled && outcome != nil }
@@ -65,15 +79,17 @@ public struct RunRecord: Codable, Sendable, Identifiable, Equatable {
         finishedAt.map { $0.timeIntervalSince(startedAt) }
     }
 
-    /// The copy written to disk: text fields dropped unless `keepText`.
+    /// The copy written to disk. It has the text only if the setting is on now and
+    /// was when the command ran: turning it on must not write what ran before.
     public func persisted(keepText: Bool) -> RunRecord {
         var r = self
-        if !keepText {
+        if !keepText || fullText == false {
             r.inputText = nil
             r.outputText = nil
             r.console = nil
             if r.errorIsFromScript == true {
-                r.errorMessage = "The script failed\(r.errorLine.map { " on line \($0)" } ?? ""). Its message isn't kept in the log."
+                r.errorMessage = r.errorForLog.map { "\($0)\(r.errorLine.map { " (line \($0))" } ?? "")" }
+                    ?? "The script failed\(r.errorLine.map { " on line \($0)" } ?? ""). Its message isn't kept in the log."
                 r.errorDetail = nil
             }
         }

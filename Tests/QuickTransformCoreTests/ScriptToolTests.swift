@@ -70,6 +70,43 @@ struct ScriptShellTests {
         #expect(String(decoding: output.stdout, as: UTF8.self).contains("done"))
     }
 
+    /// What was asked to stop can clean up, also after the shell itself ended.
+    @Test(.timeLimit(.minutes(1))) func cancellingLeavesTimeToCleanUp() async throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("qt-clean-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let task = Task { try await run("(trap 'sleep 0.15; echo clean >> \(file.path); exit' TERM; echo ready >> \(file.path); while true; do sleep 0.02; done) & wait") }
+        while (try? String(contentsOf: file, encoding: .utf8))?.contains("ready") != true { try await Task.sleep(for: .milliseconds(20)) }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(try String(contentsOf: file, encoding: .utf8) == "ready\nclean\n")
+    }
+
+    /// Nothing leads from the shell to it once the shell ended.
+    @Test(.timeLimit(.minutes(1))) func anotherGroupDoesntStayInTheBackground() async throws {
+        let output = try await run("perl -e '$| = 1; setpgrp(0, 0); print \"$$\\n\"; close STDOUT; close STDERR; sleep 60' & sleep 0.5")
+        let pid = try #require(pid_t(String(decoding: output.stdout, as: UTF8.self).trimmingCharacters(in: .newlines)))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(!isAlive(pid))
+    }
+
+    /// It prints until its pipe closes, or for 20 seconds.
+    private let printer = "perl -MPOSIX -e 'if (fork() == 0) { setsid(); $| = 1; for (1..400) { print \"x\\n\"; select(undef, undef, undef, 0.05) } }'; sleep 0.5"
+
+    @Test(.timeLimit(.minutes(1))) func aProcessThatBrokeAwayAndPrintsDoesntHoldTheRun() async throws {
+        let start = ContinuousClock.now
+        #expect(try await run(printer).stdout.starts(with: Data("x\n".utf8)))
+        #expect(ContinuousClock.now - start < .seconds(6))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func cancellingEndsTheReadToo() async throws {
+        let task = Task { try await run(printer.replacingOccurrences(of: "sleep 0.5", with: "sleep 60")) }
+        try await Task.sleep(for: .milliseconds(500))
+        let start = ContinuousClock.now
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(ContinuousClock.now - start < .seconds(3))
+    }
+
     @Test func limitsTheOutput() async {
         await #expect { try await run("yes") } throws: { ($0 as? ScriptError)?.message.contains("more than 64 MB") == true }
     }
@@ -208,13 +245,69 @@ struct ScriptToolsTests {
     /// A script can put the selected text in an error, and that isn't kept.
     @Test func messagesFromScriptsAreMarked() async {
         func error(_ script: String) async -> ScriptError? {
-            let engine = ScriptEngine(input: [:], tools: ["fail": { _ in throw ScriptError("ours") }], offInputs: ["url": "url is off"])
-            do { _ = try await engine.run(script); return nil } catch { return error as? ScriptError }
+            let nested = ScriptEngine(input: [:], tools: ["fail": { _ in throw ScriptError("ours") }])
+            let tools: [String: ScriptEngine.Tool] = [
+                "fail": { _ in throw ScriptError("ours") },
+                "command": { .string(try ScriptTools.command(ScriptTools.commandCall($0).name, in: [], running: []).name) },
+                "model": { _ = try ScriptTools.modelRequest($0, kind: .text); throw ProviderError.http(status: 400, message: "secret isn't a model") },
+                "fetch": { ScriptTools.fetchValue(try await ScriptFetch(hosts: ["a.test"]).run(ScriptTools.fetchRequest($0))) },
+                "nested": { arguments in
+                    guard case .string(let script)? = arguments.first else { return .null }
+                    return try RunResult(script: await nested.run(script)).scriptValue
+                },
+            ]
+            let engine = ScriptEngine(input: [:], tools: tools, offInputs: ["url": "url is off"])
+            do { _ = try RunResult(script: await engine.run(script)); return nil } catch { return error as? ScriptError }
         }
+        // The app's own messages that quote the script: the user sees all, the log doesn't.
+        for script in [
+            "(i, t) => t.command('secret', '')",
+            "(i, t) => t.model({ secret: 1 })",
+            "(i, t) => t.model({ prompt: 'secret' })",
+            "(i, t) => t.fetch('https://secret.test')",
+            "(i, t) => t.fetch('https://a.test', { headers: { secret: 1 } })",
+            "() => ({ type: 'text/secret', data: '' })",
+            "(i, t) => t.nested(`export default () => ({ type: 'text/secret', data: '' })`)",
+        ] {
+            let error = await error("export default \(script)")
+            #expect(error?.isFromScript == true, "\(script)")
+            #expect(error?.message.contains("secret") == true, "\(script)")
+            #expect(error?.forLog?.isEmpty == false && error?.forLog?.contains("secret") == false, "\(script)")
+        }
+        // An error that another script wrote is no safer when it comes through a tool.
+        let nested = await error("export default (i, t) => t.nested(`export default () => { throw new Error('secret') }`)")
+        #expect(nested?.message == "secret (line 1)")
+        #expect(nested?.isFromScript == true)
+        #expect(await error("export default (i, t) => t.nested('export default (i, t) => t.fail()')")?.isFromScript == false)
+        #expect(await error("export default async (i, t) => { try { await t.fail() } catch (e) { e.name = 'secret'; throw e } }")?.isFromScript == true)
         #expect(await error("export default () => { throw new Error('secret') }")?.isFromScript == true)
         #expect(await error("export default () => JSON.parse('secret')")?.isFromScript == true)
         #expect(await error("export default (i, t) => t.fail()")?.isFromScript == false)
         #expect(await error("export default (i) => i.url")?.isFromScript == false)
+    }
+}
+
+@Suite("Approval of a command inside another")
+struct NestedApprovalTests {
+    let waiting = Command(name: "Nested", action: .script(ScriptAction()))
+
+    func failure(_ script: String) async -> ScriptError? {
+        let inner = ScriptEngine(input: [:], tools: ["runCommand": { [waiting] _ in throw ScriptTools.needsApproval(waiting, nested: true) }])
+        let engine = ScriptEngine(input: [:], tools: ["runCommand": inner.tools["runCommand"]!,
+                                                      "deeper": { _ in try await inner.run("export default (i, t) => t.runCommand()") }])
+        do { _ = try await engine.run(script); return nil } catch { return error as? ScriptError }
+    }
+
+    @Test func theErrorSaysWhichCommand() async {
+        for tool in ["runCommand", "deeper"] {
+            let error = await failure("export default (i, t) => t.\(tool)()")
+            #expect(error?.needsApproval == waiting.id)
+            #expect(error?.message.contains("“Nested” needs your approval") == true)
+            #expect(error?.forLog?.contains("needs your approval") == true && error?.forLog?.contains("Nested") == false)
+        }
+        #expect(await failure("export default async (i, t) => { try { await t.runCommand() } catch { throw new Error('other') } }")?.needsApproval == nil)
+        // The name of the command itself isn't a secret: every record has it.
+        #expect(ScriptTools.needsApproval(waiting, nested: false).isFromScript == false)
     }
 }
 
@@ -228,8 +321,40 @@ struct ScriptRecordTests {
         #expect(!String(describing: kept).contains("secret"))
         #expect(kept.errorMessage?.contains("line 2") == true)
         #expect(kept.tools == ["shell"])
+        record.fullText = true
         #expect(record.persisted(keepText: true) == record)
         record.errorIsFromScript = nil
         #expect(record.persisted(keepText: false).errorMessage == "secret")
+    }
+
+    @Test func keepsAUsefulMessage() {
+        var record = RunRecord(commandID: UUID(), commandName: "c")
+        record.fail(ScriptError("No “secret”", line: 3, forLog: "Not found"))
+        #expect(record.errorMessage == "No “secret” (line 3)")
+        let kept = record.persisted(keepText: false)
+        #expect(kept.errorMessage == "Not found (line 3)")
+        #expect(!String(describing: kept).contains("secret"))
+        // The app reads its log and writes it again.
+        #expect(kept.persisted(keepText: false) == kept)
+        record.fail(ScriptError("ours"))
+        #expect(record.persisted(keepText: false).errorMessage == "ours")
+    }
+
+    /// Turning the setting on is for the runs that follow.
+    @Test func fullTextIsDecidedWhenItRuns() throws {
+        func record(fullText: Bool) -> RunRecord {
+            var record = RunRecord(commandID: UUID(), commandName: "c", fullText: fullText)
+            (record.console, record.inputText) = (["secret"], "secret")
+            record.fail(ScriptError("secret", forLog: "failed"))
+            return record
+        }
+        #expect(!String(describing: record(fullText: false).persisted(keepText: true)).contains("secret"))
+        #expect(record(fullText: true).persisted(keepText: true).console == ["secret"])
+        #expect(!String(describing: record(fullText: true).persisted(keepText: false)).contains("secret"))
+        // From before records said it: what is on disk was allowed.
+        let old = #"{"id":"\#(UUID())","commandID":"\#(UUID())","commandName":"c","inputLength":1,"startedAt":0,"cancelled":false,"console":["a"]}"#
+        let decoded = try JSONDecoder().decode(RunRecord.self, from: Data(old.utf8))
+        #expect(decoded.persisted(keepText: true).console == ["a"])
+        #expect(decoded.persisted(keepText: false).console == nil)
     }
 }

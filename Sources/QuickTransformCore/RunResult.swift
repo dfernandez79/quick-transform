@@ -32,6 +32,12 @@ public struct ResultFormat: Sendable, Equatable {
     }
 }
 
+extension ScriptError {
+    static func unknownType(_ type: String) -> ScriptError {
+        ScriptError("macOS doesn't know the type “\(type)”.", forLog: "macOS doesn't know the type of the result.")
+    }
+}
+
 extension RunResult {
     static let help = "Return a string, or an object like { type: \"image/png\", data: bytes }."
 
@@ -50,7 +56,7 @@ extension RunResult {
             for value in values {
                 let format = try Self.format(value)
                 guard !formats.contains(where: { $0.type == format.type }) else {
-                    throw ScriptError("The script returned “\(format.type)” twice.")
+                    throw ScriptError("The script returned “\(format.type)” twice.", forLog: "The script returned a type twice.")
                 }
                 formats.append(format)
             }
@@ -79,7 +85,7 @@ extension RunResult {
         // "text/html; charset=utf-8" is the same type as "text/html".
         let name = type.prefix { $0 != ";" }.trimmingCharacters(in: .whitespaces).lowercased()
         let format = ResultFormat(type: name, data: data)
-        guard format.contentType != nil else { throw ScriptError("macOS doesn't know the type “\(type)”.") }
+        guard format.contentType != nil else { throw .unknownType(type) }
         return format
     }
 

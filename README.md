@@ -105,7 +105,7 @@ Pass text to the shell through `stdin`, as here. Text placed inside the command 
 export default (input) => `[${input.selection}](${input.url})`;
 ```
 
-**Approval.** Each Mac approves the scripts it runs. A script you write in the app is approved. One that arrives in `config.json`, or changes there, doesn't run until you review and allow it. The approval covers that exact script, its switches and its hosts.
+**Approval.** Each Mac approves the scripts it runs. A script you write in the app is approved. One that arrives in `config.json`, or changes there, doesn't run until you review and allow it. The approval covers that exact script, its switches, its hosts and its "When nothing is selected" setting.
 
 In `config.json` a script is a list of lines (one string works too):
 

@@ -69,6 +69,17 @@ public enum ProviderError: Error, Sendable, Equatable, LocalizedError {
         case .unsupported(let m): m
         }
     }
+
+    /// What the log can say of an error in a script, when the message comes from the
+    /// model or its server: it can quote what the script sent.
+    var forLog: String? {
+        switch self {
+        case .forbidden: "The model's server blocked the request."
+        case .modelError: "The model failed."
+        case .http(let status, _): "The model's server answered with HTTP \(status)."
+        default: nil
+        }
+    }
 }
 
 public protocol ModelProvider: Sendable {

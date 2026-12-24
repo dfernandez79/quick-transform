@@ -74,7 +74,7 @@ struct CommandEditor: View {
     }
 
     private var needsApproval: Bool {
-        command.wrappedValue.action.script.map { !model.store.isApproved($0) } ?? false
+        !model.store.isApproved(command.wrappedValue)
     }
 
     private var approvalRow: some View {
@@ -404,9 +404,7 @@ private struct BehaviorTab: View {
                     }
                 }
                 Picker("When nothing is selected", selection: $command.emptySelection) {
-                    Text("Show an error").tag(EmptySelectionPolicy.abort)
-                    Text("Use the clipboard").tag(EmptySelectionPolicy.useClipboard)
-                    Text("Select all, then run").tag(EmptySelectionPolicy.selectAll)
+                    ForEach(EmptySelectionPolicy.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
                 LabeledContent("Stop after") {
                     HStack {

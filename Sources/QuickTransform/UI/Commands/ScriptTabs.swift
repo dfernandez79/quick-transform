@@ -68,6 +68,8 @@ struct ScriptReviewView: View {
     let script: ScriptAction
     /// What it didn't have when it was last approved. Nil if it never was.
     let new: Set<Permission>?
+    let emptySelection: EmptySelectionPolicy
+    let emptySelectionIsNew: Bool
     let allow: () -> Void
     let close: () -> Void
 
@@ -83,7 +85,7 @@ struct ScriptReviewView: View {
             .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(script.permissions.isEmpty ? "It only gets the selected text and the date." : "It can use:")
+                Text(script.permissions.isEmpty ? "It only gets the text to work on and the date." : "It can use:")
                 ForEach(script.sortedPermissions, id: \.self) { permission in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: permission.symbol).frame(width: 18).foregroundStyle(.secondary)
@@ -91,16 +93,21 @@ struct ScriptReviewView: View {
                         if permission == .network {
                             Text(script.hosts.isEmpty ? "(any host)" : "(\(script.hosts.joined(separator: ", ")))").foregroundStyle(.secondary)
                         }
-                        if new?.contains(permission) == true {
-                            Text("New").font(.caption.weight(.semibold)).foregroundStyle(.white)
-                                .padding(.horizontal, 6).padding(.vertical, 1).background(.orange, in: Capsule())
-                        }
+                        if new?.contains(permission) == true { newBadge }
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                if emptySelection == .useClipboard {
+                    Image(systemName: Permission.clipboard.symbol).frame(width: 18).foregroundStyle(.orange)
+                }
+                Text(whenNothingIsSelected)
+                if emptySelectionIsNew { newBadge }
+            }
+            .accessibilityElement(children: .combine)
             if ScriptSyntax.hasHiddenCharacters(script.script) {
-                Label("It has invisible characters, which can make code look like something else.", systemImage: "exclamationmark.triangle.fill")
+                Label("It has invisible characters or unusual line breaks, which can make code look like something else.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
             PlainTextView(text: .constant(script.script), kind: .code, isEditable: false)
@@ -116,6 +123,19 @@ struct ScriptReviewView: View {
         }
         .padding(20)
         .frame(minWidth: 480, minHeight: 420)
+    }
+
+    private var whenNothingIsSelected: String {
+        switch emptySelection {
+        case .abort: "When nothing is selected, it doesn't run."
+        case .useClipboard: "When nothing is selected, it gets what is on the clipboard."
+        case .selectAll: "When nothing is selected, it gets all the text."
+        }
+    }
+
+    private var newBadge: some View {
+        Text("New").font(.caption.weight(.semibold)).foregroundStyle(.white)
+            .padding(.horizontal, 6).padding(.vertical, 1).background(.orange, in: Capsule())
     }
 }
 

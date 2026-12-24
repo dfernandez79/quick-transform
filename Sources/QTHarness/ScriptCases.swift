@@ -29,8 +29,10 @@ struct ScriptCases {
         if approval != .missing {
             for command in commands where approving(command) {
                 guard var action = command.action.script else { continue }
+                var command = command
                 if approval == .changedAfterwards { action.script += "\n// before" }
-                approvals.approve(action, for: command.id)
+                command.action = .script(action)
+                approvals.approve(command)
             }
         }
         setApprovals(approvals)
@@ -138,7 +140,10 @@ struct ScriptCases {
                 Self.command("export default (i, t) => t.runCommand('Nested', i.selection)", permissions: [.commands]),
                 Self.command(Self.upper, name: "Nested", shortcut: nil),
             ], approving: { $0.name == "Script" }) { o in
-                (o.unchanged && o.record?.errorMessage?.contains("“Nested” needs your approval") == true, text(o))
+                // The log leaves the name out: the script chose it.
+                let buttons = Driver.pillButtons().map(\.label)
+                return (o.unchanged && o.record?.errorMessage?.contains("A command the script runs needs your approval") == true
+                    && buttons == ["Review", "Dismiss"], "\(text(o)), pill buttons \(buttons)")
             },
             test("a loop of commands", [
                 Self.command("export default (i, t) => t.runCommand('Nested', i.selection)", permissions: [.commands]),
@@ -158,7 +163,7 @@ struct ScriptCases {
                 (o.unchanged && o.record?.cancelled == true && !Self.running("sleep 302"), Self.running("sleep 302") ? "STILL RUNNING" : "ended")
             },
             test("a host that isn't allowed", [Self.command("export default (i, t) => t.fetch('https://example.com')", permissions: all, hosts: ["example.org"])]) { o in
-                (o.unchanged && o.record?.errorMessage?.contains("can't reach example.com") == true, text(o))
+                (o.unchanged && o.record?.errorMessage?.contains("can't reach a host") == true, text(o))
             },
             test("plain http, also to this Mac", [Self.command("export default (i, t) => t.fetch('http://localhost:8080')", permissions: all)]) { o in
                 (o.unchanged && o.record?.errorMessage?.contains("only opens https") == true, text(o))
@@ -361,10 +366,17 @@ struct ScriptCases {
           return { type: "image/png", data: png.stdout }; // 1 image
         }
         """
-        try? install([command(script, permissions: [.url, .network, .shell], hosts: ["example.com"], name: "Diagram")], approval: .missing)
+        var command = command(script, permissions: [.url, .network, .shell], hosts: ["example.com"], name: "Diagram")
+        command.emptySelection = .useClipboard
+        try? install([command], approval: .missing)
         guard Driver.chooseMenuItem("Edit Commands…"), let window = Driver.appWindow("Edit Commands") else { return }
         _ = Driver.openApp("Quick Transform")
-        Driver.perform(Driver.find(kAXRadioButtonRole, tab, in: window))
+        if tab == "Review" {
+            Driver.perform(Driver.find(kAXButtonRole, "Review…", in: window) ?? Driver.find(kAXButtonRole, "Review", in: window))
+            Driver.wait(5) { Driver.appWindow("Review Script") != nil }
+        } else {
+            Driver.perform(Driver.find(kAXRadioButtonRole, tab, in: window))
+        }
         Driver.screenshot("tab-\(tab)")
     }
 

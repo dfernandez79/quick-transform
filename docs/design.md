@@ -325,7 +325,8 @@ struct ScriptAction: Codable {
 - **Location.** Commands are stored in `~/Library/Application Support/QuickTransform/config.json`:
   - pretty-printed JSON with a `version` field and forward migrations;
   - human-editable;
-  - the file is watched, and the app reloads it when it changes.
+  - the file is watched, and the app reloads it when it changes;
+  - a command with the same `id` as an earlier one gets a new one when the file is read.
 - **Secrets.** API keys go in the Keychain only, never in the JSON.
 - **Starter commands.** The app ships with "Fix grammar", "Summarize", "Make concise", and "Translate to English".
 
@@ -383,7 +384,7 @@ export default async function (input, tools) {
 - Context is read before the script starts, so it matches the moment the shortcut was pressed.
 - `generateText` and `generateImage` take `provider`, `model`, `prompt`, `effort`, `temperature` and `maxOutputTokens`. Images need OpenRouter. `generateImage` returns a result the script can return as it is.
 - `runCommand` finds a command by its exact name. A missing or duplicated name is an error, a disabled one too, and renaming a command warns if a script mentions it. It returns the command's result and never writes it anywhere. A script it runs keeps its own permissions and needs its own approval. Its context comes from the app the run started in. A command that is already running further up the chain is an error, so loops end.
-- `shell` runs the user's login shell (`$SHELL -l -c`) in the home folder. `stdin` is text or bytes. It returns `stdout` and `stderr` as text; `output: "bytes"` makes `stdout` a `Uint8Array`. A non-zero exit status is an error, with stderr in the log. When the shell ends, so does everything it left in the background. Text should go in through `stdin`: placed inside the command, it could be run as code.
+- `shell` runs the user's login shell (`$SHELL -l -c`) in the home folder. `stdin` is text or bytes. It returns `stdout` and `stderr` as text; `output: "bytes"` makes `stdout` a `Uint8Array`. A non-zero exit status is an error, with stderr in the log. When the shell ends, so does everything it left in the background, except a process that started a session of its own, as daemons do. Stopping a run asks its processes to end and gives them half a second to clean up. Text should go in through `stdin`: placed inside the command, it could be run as code.
 
 **Results.** A script returns one of these:
 
@@ -393,17 +394,17 @@ export default async function (input, tools) {
 
 §10 says where each one goes.
 
-**Approval.** config.json says which permissions a script asks for. Each Mac approves the exact script, permissions and hosts, and keeps that in `LocalState` ([ADR 2](adr/0002-approve-scripts-per-mac.md)).
+**Approval.** config.json says which permissions a script asks for. Each Mac approves the exact script, permissions, hosts and "When nothing is selected" setting, which can give the script the clipboard. It keeps that in `LocalState` ([ADR 2](adr/0002-approve-scripts-per-mac.md)).
 
 - A command created in the app starts approved, and editing it in the app keeps it approved.
-- A script that arrived or changed outside the app doesn't run. The pill says it needs approval, and **Review** shows what it asks for, what is new, and the code.
+- A script that arrived or changed outside the app doesn't run. The pill says it needs approval, and **Review** shows what it asks for, what it gets when nothing is selected, what is new, and the code. It also warns about invisible characters and unusual line breaks. When the script was started by another one, the pill is the same, and **Review** opens the one that needs approval.
 - While a script waits for approval, editing it doesn't approve it. The "Transform with" menu is off until then: switching to a prompt and back would look like writing the script here.
 
 **Engine.** QuickJS-ng, vendored and running inside the app, off the main thread ([ADR 1](adr/0001-quickjs-for-scripts.md)).
 
 - Each run gets a new engine that is released when it ends. Nothing is kept between runs.
 - "Stop after" covers the whole run, nested commands included. Stopping or cancelling interrupts the script, cancels its requests, and ends the shell processes it started.
-- Memory is limited, so a runaway script fails instead of slowing down the Mac.
+- Memory is limited, so a runaway script fails instead of slowing down the Mac. What a script returns or passes to its tools has a limit too: 256 MB and about a million values.
 - `console.log` is added to the run's log entry, under the same rule as other text (§11).
 - Not included: imports and npm packages, `Intl`, and timers.
 
@@ -495,9 +496,9 @@ For results with a type (§7.3):
 - `text/plain` is the same as a plain string.
 - PNG, JPEG and other bitmap images are written as PNG. SVG and PDF are kept as they are. SVG is not converted to PNG automatically: macOS leaves out HTML inside an SVG, which would lose the labels of many Mermaid diagrams.
 - Text formats, such as SVG and HTML, also put their source on the clipboard as plain text, unless the script returned its own `text/plain`.
-- HTML that doesn't name its encoding gets a `<meta charset="utf-8">`. Without it, Notes reads it as Latin-1 and breaks every accent.
+- HTML without a `<meta>` tag that names its encoding gets a `<meta charset="utf-8">`. Without it, Notes reads it as Latin-1 and breaks every accent.
 - RTF is the exception among text formats: its source means nothing to a person, so it is not added as plain text.
-- A type macOS doesn't know, or image data that can't be read, is an error, and nothing is copied.
+- A type macOS doesn't know, or image data that can't be read, is an error, and nothing is copied. So is a PNG or JPEG that was cut off, or an image of more than 250 million pixels.
 
 Post-processing for text output of prompts (each step can be turned off per command):
 
@@ -511,12 +512,12 @@ Replacement keeps undo working (§5.3). Clipboard output intentionally **does no
 ## 11. Errors, logging, privacy
 
 - **Run log.** The app keeps the last 200 `RunRecord`s in memory and in `~/Library/Application Support/QuickTransform/runs.jsonl`. **Log** in the error pill opens the log window on that record.
-  - By default, selection and result text are **not** written to disk; only lengths and metadata are. A setting, "Keep full text in log (debug)", turns full text on.
+  - By default, selection and result text are **not** written to disk; only lengths and metadata are. A setting, "Keep full text in log (debug)", turns full text on for the runs that follow. Turning it off also removes the text of earlier runs the next time the log is written.
   - Diagnostics also go to `os.Logger` (subsystem `app.quicktransform`). Private values use `privacy: .private`.
 - **Retry.** Re-runs with the captured input. Retry does not capture again, because the selection may have changed.
 - **Network disclosure.** Text sent to OpenRouter leaves the device. Settings labels each command "On device" or "Sends text to OpenRouter (model X)".
 - **Scripts.** A script can only send text anywhere through a permission the user approved on this Mac (§7.3). The log lists the tools a run used.
-  - An error message that a script wrote can hold the text it worked on. Like that text, it is only written to disk when full text is on; the line number always is.
+  - An error message that a script wrote, or that quotes something from it such as a host or a command name, can hold the text it worked on. The pill shows it in full. Like that text, it is only written to disk when full text is on. Otherwise the log says what kind of error it was, and the line. The system log never has it.
 - **Key handling.** The key is read from the Keychain only at request time.
 
 ## 12. Settings UI (SwiftUI)

@@ -52,7 +52,7 @@ final class ConfigStore {
         scheduleSave()
     }
 
-    func isApproved(_ action: ScriptAction) -> Bool { local.approvals.isApproved(action) }
+    func isApproved(_ command: Command) -> Bool { local.approvals.isApproved(command) }
 
     func updateCommand(_ command: Command) {
         update { c in

@@ -30,7 +30,7 @@ It is part of the command, so it travels when the command is shared. _Avoid_:
 Capability, approval
 
 **Approval**: The user's consent, on one Mac, for a script to run with its
-permissions. It never travels with the command. _Avoid_: Permission, trust
+permissions and its "When nothing is selected" setting. It never travels with the command. _Avoid_: Permission, trust
 
 **Result**: What a transformation produces: text, or content in one or more
 formats, such as an image. _Avoid_: Output (that is where the result goes)
@@ -42,7 +42,8 @@ can offer the same content in several.
 
 - **Command → Transformation**: A command has exactly one.
 - **Script → Permission**: A script has only the permissions its command asks for.
-- **Approval → Script**: An approval covers one script and its permissions. If
-  either changes outside the app, a new approval is needed.
+- **Approval → Script**: An approval covers one script, its permissions, and what it
+  gets when nothing is selected. If any changes outside the app, a new approval is
+  needed.
 - **Script → Command**: A script can run other commands. A script run this way keeps its own
   permissions and needs its own approval.

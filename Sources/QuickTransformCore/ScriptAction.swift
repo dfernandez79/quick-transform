@@ -86,7 +86,7 @@ public struct ScriptAction: Codable, Sendable, Equatable {
         if let text = try? c.decode(String.self, forKey: .script) {
             script = text
         } else {
-            script = try c.decode([String].self, forKey: .script).joined(separator: "\n")
+            script = try c.decodeIfPresent([String].self, forKey: .script)?.joined(separator: "\n") ?? ""
         }
         permissions = Set(try c.decodeIfPresent([Permission].self, forKey: .permissions) ?? [])
         hosts = try c.decodeIfPresent([String].self, forKey: .hosts) ?? []

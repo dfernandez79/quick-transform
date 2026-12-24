@@ -13,7 +13,8 @@ public enum ScriptShell {
     static let outputLimit = 64 << 20
 
     /// Runs the command and waits for it. Cancelling the task ends every process it
-    /// started. So does the end of the shell: nothing stays in the background.
+    /// started. The end of the shell ends what it left in the background, except a
+    /// process that started a session of its own, as daemons do.
     public static func run(_ command: String, stdin: Data = Data(), shell: String = userShell,
                            directory: String = NSHomeDirectory()) async throws -> Output {
         try Task.checkCancellation()
@@ -57,8 +58,13 @@ private final class Child: Sendable {
 
     let pid: pid_t
     let stdin: Int32, stdout: Int32, stderr: Int32
-    /// When the shell ended.
-    private let ended = Locked<ContinuousClock.Instant?>(nil)
+    private struct State {
+        /// When the shell and what it left were ended.
+        var ended: ContinuousClock.Instant?
+        /// When what is left after a request to stop is ended.
+        var deadline: ContinuousClock.Instant?
+    }
+    private let state = Locked(State())
 
     init(shell: String, command: String, directory: String) throws {
         var fds = [Int32](repeating: -1, count: 6) // read and write ends of stdin, stdout, stderr
@@ -135,46 +141,61 @@ private final class Child: Sendable {
         return data
     }
 
-    /// Waits until a pipe can be used. False when the shell ended a while ago and the
-    /// pipe is still open: a process that broke away has it, and could keep it forever.
+    /// Waits until a pipe can be used. False when the shell ended a while ago, or was
+    /// stopped, and the pipe is still open: a process that broke away has it, and could
+    /// keep it, and keep printing, forever.
     private func ready(_ file: Int32, _ event: Int32) -> Bool {
         while true {
+            let state = state.withLock { $0 }
+            if let end = state.ended, state.deadline != nil || ContinuousClock.now - end > .seconds(1) { return false }
             var request = pollfd(fd: file, events: Int16(event), revents: 0)
             if poll(&request, 1, 200) > 0 { return true }
-            if let end = ended.withLock({ $0 }), ContinuousClock.now - end > .seconds(1) { return false }
         }
     }
 
     /// The exit status, or 128 plus the signal, as shells report it.
     func wait() -> Int32 {
-        // Without collecting it yet: until then its pid can't be used again.
+        // Without collecting it yet: until then its pid, which is also the number of its
+        // group and session, can't be used again.
         var info = siginfo_t()
         while waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) < 0, errno == EINTR {}
-        ended.withLock { ended in
-            ended = .now
-            kill(-pid, SIGKILL) // what it left in the background, which would keep the pipes open
+        while !endRest() { usleep(20_000) }
+        return info.si_code == CLD_EXITED ? info.si_status : 128 + info.si_status
+    }
+
+    /// Ends what the shell left in the background, which would keep the pipes open, and
+    /// collects the shell. False while processes that were asked to stop still have time.
+    private func endRest() -> Bool {
+        state.withLock { state in
+            if let deadline = state.deadline, ContinuousClock.now < deadline, !session().isEmpty { return false }
+            kill(-pid, SIGKILL)
+            // Twice, for one that started while the first list was made.
+            for _ in 0..<2 { session().forEach { $0.send(SIGKILL) } }
+            state.ended = .now
             _ = Self.running.withLock { $0.removeValue(forKey: pid) }
             var status: Int32 = 0
             while waitpid(pid, &status, 0) < 0, errno == EINTR {}
+            return true
         }
-        return info.si_code == CLD_EXITED ? info.si_status : 128 + info.si_status
     }
 
     /// Asks first, so a tool can end its own helpers (Mermaid starts a browser), and
     /// a moment later ends what is left.
     func stop(now: Bool = false) {
-        ended.withLock { ended in
-            guard ended == nil else { return }
-            let tree = Self.tree(pid)
+        state.withLock { state in
+            let grace: Duration = now ? .zero : .milliseconds(500)
+            state.deadline = min(state.deadline ?? .now + grace, .now + grace)
+            guard state.ended == nil else { return }
+            // Those the shell started, and those whose parent already ended.
+            let members = Self.tree(pid) + session()
             if now {
-                tree.forEach { $0.send(SIGKILL) }
+                members.forEach { $0.send(SIGKILL) }
                 kill(-pid, SIGKILL)
                 return
             }
-            tree.forEach { $0.send(SIGTERM) }
-            kill(-pid, SIGTERM)
+            Dictionary(members.map { ($0.pid, $0) }, uniquingKeysWith: { a, _ in a }).values.forEach { $0.send(SIGTERM) }
             DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) {
-                tree.forEach { $0.send(SIGKILL) }
+                members.forEach { $0.send(SIGKILL) }
                 self.stop(now: true)
             }
         }
@@ -194,6 +215,18 @@ private final class Child: Sendable {
 
         func send(_ signal: Int32) {
             if Member(pid)?.started == started { kill(pid, signal) }
+        }
+    }
+
+    /// The processes in the shell's session, also those in another group or whose
+    /// parent ended. Call it only until the shell is collected.
+    private func session() -> [Member] {
+        var pids = [pid_t](repeating: 0, count: Int(proc_listallpids(nil, 0)) + 100)
+        let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
+        return pids.prefix(Int(max(0, count))).compactMap { candidate in
+            // Known by its start before the check, so a later one isn't taken for it.
+            guard getsid(candidate) == pid, let member = Member(candidate), getsid(candidate) == pid else { return nil }
+            return member
         }
     }
 

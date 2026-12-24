@@ -32,7 +32,8 @@ public struct ScriptFetch: Sendable {
         guard let url, let host = url.host(), !host.isEmpty else { return ScriptError("tools.fetch needs a full address, like https://example.com.") }
         guard url.scheme?.lowercased() == "https" else { return ScriptError("tools.fetch only opens https addresses.") }
         guard ScriptHosts.allows(host, in: hosts) else {
-            return ScriptError("This script can't reach \(host). Add it to the hosts in Behavior.")
+            return ScriptError("This script can't reach \(host). Add it to the hosts in Behavior.",
+                               forLog: "This script can't reach a host that isn't in its list. Add it to the hosts in Behavior.")
         }
         return nil
     }
@@ -116,7 +117,9 @@ public struct ScriptFetch: Sendable {
                 done.continuation?.resume(throwing: refusal)
             } else if let error {
                 let cancelled = (error as? URLError)?.code == .cancelled
-                done.continuation?.resume(throwing: cancelled ? CancellationError() : ScriptError(error.localizedDescription))
+                // Some name the host.
+                let failure = ScriptError(error.localizedDescription, forLog: "tools.fetch failed with network error \((error as NSError).code).")
+                done.continuation?.resume(throwing: cancelled ? CancellationError() : failure)
             } else if let response = task.response as? HTTPURLResponse {
                 var headers: [String: String] = [:]
                 for (name, value) in response.allHeaderFields { headers["\(name)".lowercased()] = "\(value)" }

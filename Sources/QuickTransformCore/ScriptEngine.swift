@@ -32,15 +32,31 @@ public struct ScriptError: Error, Sendable, Equatable, LocalizedError {
     public var message: String
     /// Where in the script, from 1.
     public var line: Int?
-    /// The message comes from the script, so it can hold the user's text.
+    /// The script wrote the message or something in it, so it can hold the user's text.
     public var isFromScript = false
+    /// What the log can say instead of a message like that, without the script's part.
+    public var forLog: String?
+    /// The command that has to be approved first.
+    public var needsApproval: UUID?
 
-    public init(_ message: String, line: Int? = nil) {
+    /// Give `forLog` when the message quotes something from the script.
+    public init(_ message: String, line: Int? = nil, forLog: String? = nil) {
         self.message = message
         self.line = line
+        self.forLog = forLog
+        isFromScript = forLog != nil
     }
 
-    public var errorDescription: String? { line.map { "\(message) (line \($0))" } ?? message }
+    public var errorDescription: String? { withLine(message) }
+
+    private func withLine(_ text: String) -> String { line.map { "\(text) (line \($0))" } ?? text }
+
+    /// The error a script gets when one of its tools fails with this one.
+    var insideScript: ScriptError {
+        var error = self
+        (error.message, error.forLog, error.line) = (withLine(message), forLog.map(withLine), nil)
+        return error
+    }
 }
 
 /// Runs a script in a QuickJS engine of its own, which is gone when it ends.
@@ -139,11 +155,15 @@ private final class Mailbox: @unchecked Sendable {
 private final class Session {
     private static let scriptName = "script.js"
     private static let maxDepth = 64
+    /// How many values one conversion may give. Results and arguments have a few.
+    private static let maxValues = 1 << 20
 
     private struct Call {
         var resolve: JSValue
         var reject: JSValue
         var task: Task<Void, Never>
+        /// What its arguments take while it runs.
+        var bytes: Int
     }
 
     private let engine: ScriptEngine
@@ -152,8 +172,13 @@ private final class Session {
     private let context: OpaquePointer
     private var calls: [Int32: Call] = [:]
     private var lastCall: Int32 = 0
-    /// Messages this app wrote. Any other error message comes from the script.
-    private var ownMessages: Set<String>
+    /// The errors this app made, by message. Any other comes from the script.
+    private var ownErrors: [String: ScriptError] = [:]
+    /// What is left for the value being copied out of the engine, whose memory limit
+    /// doesn't count the copies.
+    private var valuesLeft = 0, bytesLeft = 0
+    /// What the arguments of unfinished tools take.
+    private var pendingBytes = 0
 
     /// Runs before the script, and builds what it sees. Gives a function that calls
     /// the script's default export. What is off throws when it is read; it isn't
@@ -195,7 +220,6 @@ private final class Session {
     init(engine: ScriptEngine, mailbox: Mailbox) {
         self.engine = engine
         self.mailbox = mailbox
-        ownMessages = Set(engine.offInputs.values).union(engine.offTools.values)
         runtime = JS_NewRuntime()
         JS_SetMemoryLimit(runtime, engine.memoryLimit)
         JS_SetMaxStackSize(runtime, 1 << 20)
@@ -204,6 +228,7 @@ private final class Session {
         JS_SetInterruptHandler(runtime, { _, opaque in
             Unmanaged<Mailbox>.fromOpaque(opaque!).takeUnretainedValue().isCancelled ? 1 : 0
         }, Unmanaged.passUnretained(mailbox).toOpaque())
+        for message in [engine.offInputs, engine.offTools].flatMap(\.values) { ownErrors[message] = ScriptError(message) }
     }
 
     func close() {
@@ -248,7 +273,7 @@ private final class Session {
         guard !JS_IsException(promise) else { throw failure() }
         let result = try settle(promise)
         defer { JS_FreeValue(context, result) }
-        return try value(result)
+        return try convert(result)
     }
 
     private func compile(_ script: String) -> JSValue {
@@ -256,8 +281,9 @@ private final class Session {
     }
 
     private func evaluate(_ code: String, name: String, flags: Int32) -> JSValue {
-        // The engine wants a zero after the code, which withCString adds.
-        code.withCString { JS_Eval(context, $0, strlen($0), name, flags) }
+        // The engine wants a zero after the code, which withCString adds. The code can
+        // hold others, so they don't say where it ends.
+        code.withCString { JS_Eval(context, $0, code.utf8.count, name, flags) }
     }
 
     /// The function from the prelude that calls the script.
@@ -320,9 +346,10 @@ private final class Session {
         guard count == 2, let arguments else { return qt_undefined() }
         let name: String, values: [ScriptValue]
         do {
-            guard case .string(let toolName) = try value(arguments[0]), case .array(let list) = try value(arguments[1]) else { return qt_undefined() }
+            guard case .string(let toolName) = try convert(arguments[0]), case .array(let list) = try convert(arguments[1]) else { return qt_undefined() }
             (name, values) = (toolName, list)
         } catch { return throwError(error) }
+        let bytes = engine.memoryLimit - pendingBytes - bytesLeft
         guard let tool = engine.tools[name] else { return throwError(ScriptError("There is no tool called “\(name)”.")) }
 
         var functions = [qt_undefined(), qt_undefined()]
@@ -334,12 +361,14 @@ private final class Session {
             do { mailbox.post(id, .success(try await tool(values))) }
             catch { mailbox.post(id, .failure(error)) }
         }
-        calls[id] = Call(resolve: functions[0], reject: functions[1], task: task)
+        calls[id] = Call(resolve: functions[0], reject: functions[1], task: task, bytes: bytes)
+        pendingBytes += bytes
         return promise
     }
 
     private func finish(_ id: Int32, _ result: Result<ScriptValue, any Error>) {
         guard let call = calls.removeValue(forKey: id) else { return }
+        pendingBytes -= call.bytes
         defer {
             JS_FreeValue(context, call.resolve)
             JS_FreeValue(context, call.reject)
@@ -360,12 +389,12 @@ private final class Session {
     }
 
     private func printLine(_ count: Int32, _ arguments: UnsafeMutablePointer<JSValue>?) -> JSValue {
-        if count > 0, let arguments, case .string(let line)? = try? value(arguments[0]) { engine.log(line) }
+        if count > 0, let arguments, case .string(let line)? = try? convert(arguments[0]) { engine.log(line) }
         return qt_undefined()
     }
 
     private func decodeText(_ count: Int32, _ arguments: UnsafeMutablePointer<JSValue>?) -> JSValue {
-        guard count > 0, let arguments, case .bytes(let data)? = try? value(arguments[0]) else { return make(.string("")) }
+        guard count > 0, let arguments, case .bytes(let data)? = try? convert(arguments[0]) else { return make(.string("")) }
         return make(.string(String(decoding: data, as: UTF8.self)))
     }
 
@@ -373,9 +402,14 @@ private final class Session {
 
     private func makeError(_ error: any Error) -> JSValue {
         let object = JS_NewError(context)
-        let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        ownMessages.insert(message)
-        JS_SetPropertyStr(context, object, "message", make(.string(message)))
+        let own = switch error {
+        case let error as ScriptError: error.insideScript
+        case let error as ProviderError: ScriptError(error.localizedDescription, forLog: error.forLog)
+        default: ScriptError(error.localizedDescription, forLog: "A tool of the script failed.")
+        }
+        // Not one that a script wrote, in a command this one ran.
+        if !own.isFromScript || own.forLog != nil { ownErrors[own.message] = own }
+        JS_SetPropertyStr(context, object, "message", make(.string(own.message)))
         return object
     }
 
@@ -403,10 +437,16 @@ private final class Session {
         }
         let name = property("name", of: thrown), message = property("message", of: thrown) ?? ""
         if message == "out of memory" { return ScriptError(Self.outOfMemory) }
+        let line = property("stack", of: thrown).flatMap(Self.line)
         // A plain Error is one the script or a tool made, with a message for the user.
-        let text = name == nil || name == "Error" ? message : message.isEmpty ? name! : "\(name!): \(message)"
-        var error = ScriptError(text.isEmpty ? "The script failed." : text, line: property("stack", of: thrown).flatMap(Self.line))
-        error.isFromScript = !ownMessages.contains(message)
+        let isPlain = name == nil || name == "Error"
+        if isPlain, var own = ownErrors[message] {
+            own.line = line
+            return own
+        }
+        let text = isPlain ? message : message.isEmpty ? name! : "\(name!): \(message)"
+        var error = ScriptError(text.isEmpty ? "The script failed." : text, line: line)
+        error.isFromScript = true
         return error
     }
 
@@ -436,7 +476,22 @@ private final class Session {
 
     // MARK: Converting values
 
-    private func value(_ value: JSValue, depth: Int = 0) throws -> ScriptValue {
+    /// Copies a value out of the engine. A small script can describe a huge one, so
+    /// what the copy takes is limited too.
+    private func convert(_ value: JSValue) throws -> ScriptValue {
+        (valuesLeft, bytesLeft) = (Self.maxValues, engine.memoryLimit - pendingBytes)
+        return try self.value(value, depth: 0)
+    }
+
+    private func spend(values: Int = 0, bytes: Int = 0) throws {
+        valuesLeft -= values
+        bytesLeft -= bytes
+        guard valuesLeft >= 0, bytesLeft >= 0 else { throw ScriptError(Self.outOfMemory) }
+    }
+
+    private func value(_ value: JSValue, depth: Int) throws -> ScriptValue {
+        if mailbox.isCancelled { throw CancellationError() }
+        try spend(values: 1)
         if JS_IsException(value) { throw failure() }
         if JS_IsUndefined(value) { return .undefined }
         if JS_IsNull(value) { return .null }
@@ -447,8 +502,11 @@ private final class Session {
             return .number(number)
         }
         if JS_IsString(value) {
-            guard let text = string(value) else { throw ScriptError(Self.outOfMemory) }
-            return .string(text)
+            var length = 0
+            guard let characters = JS_ToCStringLen(context, &length, value) else { throw failure() }
+            defer { JS_FreeCString(context, characters) }
+            try spend(bytes: length)
+            return .string(String(decoding: UnsafeRawBufferPointer(start: characters, count: length), as: UTF8.self))
         }
         guard JS_IsObject(value) else { throw ScriptError("A script can only pass text, numbers, bytes, lists and objects.") }
         guard depth < Self.maxDepth else { throw ScriptError("An object is nested too deeply, or contains itself.") }
@@ -460,6 +518,7 @@ private final class Session {
                 JS_FreeValue(context, JS_GetException(context))
                 return .bytes(Data())
             }
+            try spend(bytes: length)
             return .bytes(Data(bytes: bytes, count: length))
         }
         if JS_IsArrayBuffer(value) {
@@ -468,15 +527,17 @@ private final class Session {
                 JS_FreeValue(context, JS_GetException(context))
                 return .bytes(Data())
             }
+            try spend(bytes: length)
             return .bytes(Data(bytes: bytes, count: length))
         }
         guard !JS_IsFunction(context, value) else { throw ScriptError("A script can't pass a function here.") }
         if JS_IsArray(value) {
             var length: Int64 = 0
             guard JS_GetLength(context, value, &length) == 0 else { throw failure() }
+            // A list can be huge and empty.
+            guard length <= valuesLeft else { throw ScriptError(Self.outOfMemory) }
             var list: [ScriptValue] = []
-            for index in 0..<UInt32(clamping: length) {
-                if mailbox.isCancelled { throw CancellationError() } // a list can be huge and empty
+            for index in 0..<UInt32(length) {
                 let item = JS_GetPropertyUint32(context, value, index)
                 defer { JS_FreeValue(context, item) }
                 list.append(try self.value(item, depth: depth + 1))
@@ -493,6 +554,7 @@ private final class Session {
             defer { JS_FreeCString(context, name) }
             let item = JS_GetProperty(context, value, atom)
             defer { JS_FreeValue(context, item) }
+            try spend(bytes: strlen(name))
             object[String(cString: name)] = try self.value(item, depth: depth + 1)
         }
         return .object(object)

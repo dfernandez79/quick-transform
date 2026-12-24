@@ -1,16 +1,6 @@
 import Foundation
 import QuickTransformCore
 
-enum CommandError: LocalizedError {
-    case needsApproval(id: UUID, name: String)
-
-    var errorDescription: String? {
-        switch self {
-        case .needsApproval(_, let name): "“\(name)” needs your approval to run"
-        }
-    }
-}
-
 /// Turns the input of one run into a result, with a prompt or a script.
 @MainActor
 final class CommandRunner {
@@ -47,7 +37,7 @@ final class CommandRunner {
     }
 
     private func run(_ action: ScriptAction, of command: Command, input: String, running: [UUID]) async throws -> RunResult {
-        guard store.isApproved(action) else { throw CommandError.needsApproval(id: command.id, name: command.displayName) }
+        guard store.isApproved(command) else { throw ScriptTools.needsApproval(command, nested: running.count > 1) }
         var offInputs: [String: String] = [:], offTools: [String: String] = [:]
         for permission in Permission.allCases where !action.permissions.contains(permission) {
             for name in permission.inputNames { offInputs[name] = permission.offMessage }

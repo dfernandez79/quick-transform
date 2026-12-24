@@ -14,7 +14,7 @@ struct ToolOptions {
         case let value?: throw ScriptError("tools.\(tool) needs an object with options, not \(value.kind).")
         }
         if let unknown = values.keys.sorted().first(where: { !known.contains($0) }) {
-            throw ScriptError("tools.\(tool) doesn't have an option “\(unknown)”.")
+            throw ScriptError("tools.\(tool) doesn't have an option “\(unknown)”.", forLog: "tools.\(tool) got an option it doesn't have.")
         }
     }
 
@@ -49,7 +49,7 @@ struct ToolOptions {
         guard case .object(let object) = value else { throw wrong(name, "an object", value) }
         var strings: [String: String] = [:]
         for (key, value) in object {
-            guard case .string(let text) = value else { throw wrong("\(name).\(key)", "a string", value) }
+            guard case .string(let text) = value else { throw wrong("\(name).\(key)", "a string", value, forLog: "\(name).…") }
             strings[key] = text
         }
         return strings
@@ -63,8 +63,9 @@ struct ToolOptions {
         return choice
     }
 
-    private func wrong(_ name: String, _ needed: String, _ value: ScriptValue) -> ScriptError {
-        ScriptError("tools.\(tool): “\(name)” must be \(needed), not \(value.kind).")
+    private func wrong(_ name: String, _ needed: String, _ value: ScriptValue, forLog safeName: String? = nil) -> ScriptError {
+        func message(_ name: String) -> String { "tools.\(tool): “\(name)” must be \(needed), not \(value.kind)." }
+        return ScriptError(message(name), forLog: safeName.map(message))
     }
 }
 
@@ -97,11 +98,25 @@ public enum ScriptTools {
     /// can't run again inside themselves.
     public static func command(_ name: String, in commands: [Command], running: [UUID]) throws(ScriptError) -> Command {
         let found = commands.filter { $0.name == name }
-        guard let command = found.first else { throw ScriptError("There is no command called “\(name)”.") }
-        guard found.count == 1 else { throw ScriptError("There are \(found.count) commands called “\(name)”. Give them different names.") }
-        guard command.enabled else { throw ScriptError("“\(name)” is turned off.") }
-        guard !running.contains(command.id) else { throw ScriptError("“\(name)” is already running, so it can't run again inside itself.") }
+        guard let command = found.first else { throw ScriptError("There is no command called “\(name)”.", forLog: "There is no command with the name the script gave.") }
+        guard found.count == 1 else {
+            throw ScriptError("There are \(found.count) commands called “\(name)”. Give them different names.",
+                              forLog: "There are \(found.count) commands with the name the script gave.")
+        }
+        guard command.enabled else { throw ScriptError("“\(name)” is turned off.", forLog: "A command the script runs is turned off.") }
+        guard !running.contains(command.id) else {
+            throw ScriptError("“\(name)” is already running, so it can't run again inside itself.",
+                              forLog: "A command the script runs is already running, so it can't run again inside itself.")
+        }
         return command
+    }
+
+    /// The error of a script this Mac may not run. `nested` when another script runs it.
+    public static func needsApproval(_ command: Command, nested: Bool) -> ScriptError {
+        var error = ScriptError("“\(command.displayName)” needs your approval to run",
+                                forLog: nested ? "A command the script runs needs your approval to run" : nil)
+        error.needsApproval = command.id
+        return error
     }
 
     public struct ShellCall: Sendable, Equatable {

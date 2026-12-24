@@ -63,6 +63,8 @@ In a plain RTF document the harness got nothing after pasting a PNG. The likely 
 
 The matrix again, after scripts were added, split over two VMs: the same apps, the read-only targets, the chooser and cancelling (38 cases), the script tools (11) and the paste checks above (5). The other script cases passed in earlier runs the same day.
 
+After the code review fixes, the matrix, the paste checks and every script case ran again: 68 passed, 0 failed. Mermaid to PNG was skipped there and passed in a VM with `mmdc` installed.
+
 ### 2026-11-27 (second run) · macOS 27.2 (26B123) · fake provider · 36 passed, 0 failed
 
 This run is the same as the one below, plus a "nothing selected" case for each editable app, after the AX re-check was added. With only a caret in the field, every app stops at "No text selected", the text is unchanged, and the clipboard is restored.

@@ -302,11 +302,12 @@ final class WindowManager: NSObject, NSWindowDelegate {
     /// Asks to approve a script. Each time a new window, with the script as it is now.
     func showReview(_ commandID: UUID) {
         guard let model, let command = model.store.commands.first(where: { $0.id == commandID }),
-              let script = command.action.script, !model.store.isApproved(script) else { return }
+              let script = command.action.script, !model.store.isApproved(command) else { return }
         reviewWindow?.close()
         let window = makeWindow(title: "Review Script", size: NSSize(width: 600, height: 560), view: ScriptReviewView(
             name: command.displayName, script: script, new: model.local.approvals.newPermissions(script, for: commandID),
-            allow: { model.local.approvals.approve(script, for: commandID) },
+            emptySelection: command.emptySelection, emptySelectionIsNew: model.local.approvals.hasNewEmptySelection(command),
+            allow: { model.local.approvals.approve(command) },
             close: { [weak self] in self?.reviewWindow?.close() }))
         reviewWindow = window
         present(window)

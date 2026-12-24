@@ -72,13 +72,20 @@ public enum ScriptSyntax {
         return names
     }
 
-    /// Characters that can make code look different from what it does. A person who
-    /// reviews a script must know about them.
+    /// Characters that can make code look different from what it does: invisible ones,
+    /// and line ends that may not look like one. A person who reviews a script must
+    /// know about them.
     public static func hasHiddenCharacters(_ script: String) -> Bool {
-        script.unicodeScalars.contains { scalar in
-            switch scalar.value {
-            case 0x200B, 0x200E, 0x200F, 0x202A...0x202E, 0x2060...0x2069, 0xFEFF, 0xE0000...0xE007F: true
-            default: false
+        let scalars = Array(script.unicodeScalars)
+        func isEmoji(_ i: Int) -> Bool { scalars.indices.contains(i) && !scalars[i].isASCII && scalars[i].properties.isEmoji }
+        return scalars.indices.contains { i in
+            switch scalars[i].value {
+            case 0x0D: i + 1 == scalars.count || scalars[i + 1] != "\n"
+            case 0x2028, 0x2029: true
+            // Part of many emoji: ❤️, 1️⃣, 👩‍👧.
+            case 0xFE0F: !isEmoji(i - 1) && !(i + 1 < scalars.count && scalars[i + 1].value == 0x20E3)
+            case 0x200D: !(isEmoji(i + 1) && (isEmoji(i - 1) || i > 1 && scalars[i - 1].value == 0xFE0F && isEmoji(i - 2)))
+            default: scalars[i].properties.isDefaultIgnorableCodePoint
             }
         }
     }
@@ -105,9 +112,12 @@ public enum ScriptSyntax {
 
         static func unit(_ c: Unicode.Scalar) -> UInt16 { UInt16(c.value) }
         func at(_ index: Int, _ c: Unicode.Scalar) -> Bool { index < text.count && text[index] == Self.unit(c) }
+        /// JavaScript has four characters that end a line.
+        static let lineEnds: Set<UInt16> = [10, 13, 0x2028, 0x2029]
+        func atLineEnd(_ index: Int) -> Bool { index < text.count && Self.lineEnds.contains(text[index]) }
         static func isDigit(_ c: UInt16) -> Bool { (48...57).contains(c) }
         static func isWord(_ c: UInt16) -> Bool {
-            isDigit(c) || (65...90).contains(c) || (97...122).contains(c) || c == 95 || c == 36 || c > 127
+            isDigit(c) || (65...90).contains(c) || (97...122).contains(c) || c == 95 || c == 36 || (c > 127 && !lineEnds.contains(c))
         }
 
         mutating func add(_ kind: Kind, from start: Int) {
@@ -121,7 +131,7 @@ public enum ScriptSyntax {
             while i < text.count {
                 let c = text[i], start = i
                 if at(i, "/"), at(i + 1, "/") {
-                    while i < text.count, text[i] != 10 { i += 1 }
+                    while i < text.count, !atLineEnd(i) { i += 1 }
                     add(.comment, from: start)
                 } else if at(i, "/"), at(i + 1, "*") {
                     i += 2
@@ -132,8 +142,12 @@ public enum ScriptSyntax {
                     scanRegex()
                 } else if at(i, "\"") || at(i, "'") {
                     i += 1
-                    while i < text.count, text[i] != c, text[i] != 10 { i += at(i, "\\") ? 2 : 1 }
-                    i += at(i, "\n") ? 0 : 1
+                    // The other two line ends can be in a string.
+                    while i < text.count, text[i] != c, text[i] != 10, text[i] != 13 {
+                        // A backslash continues the string on the next line, also after CRLF.
+                        i += !at(i, "\\") ? 1 : at(i + 1, "\r") && at(i + 2, "\n") ? 3 : 2
+                    }
+                    i += at(i, "\n") || at(i, "\r") ? 0 : 1
                     add(.string, from: start)
                     regexAllowed = false
                 } else if at(i, "`") {
@@ -155,7 +169,7 @@ public enum ScriptSyntax {
                         if untilBrace, braces == 0 { i += 1; return }
                         braces -= 1
                     }
-                    if ![9, 10, 13, 32].contains(c) { regexAllowed = !(at(i, ")") || at(i, "]") || at(i, "}")) }
+                    if c != 9, c != 32, !atLineEnd(i) { regexAllowed = !(at(i, ")") || at(i, "]") || at(i, "}")) }
                     i += 1
                 }
             }
@@ -165,8 +179,8 @@ public enum ScriptSyntax {
             let start = i
             var inClass = false
             i += 1
-            while i < text.count, text[i] != 10 {
-                if at(i, "\\") { i += 2; continue }
+            while i < text.count, !atLineEnd(i) {
+                if at(i, "\\"), !atLineEnd(i + 1) { i += 2; continue }
                 if at(i, "[") { inClass = true }
                 if at(i, "]") { inClass = false }
                 i += 1

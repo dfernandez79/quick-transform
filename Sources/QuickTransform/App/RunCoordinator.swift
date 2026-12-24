@@ -36,6 +36,8 @@ final class RunCoordinator {
     @ObservationIgnored private var captured: CapturedSelection?
     @ObservationIgnored private var clipboardAtTrigger: String?
     @ObservationIgnored private var record: RunRecord?
+    /// What the script of this run printed and used.
+    @ObservationIgnored private var scriptLog: ScriptLog?
     /// Text dropped on a command, which replaces reading the selection.
     @ObservationIgnored private var droppedText: String?
     @ObservationIgnored private var pendingNotice: String?
@@ -95,6 +97,7 @@ final class RunCoordinator {
         if chooserMachine != nil { endChooser() }
         apply(machine.handle(.cancel))
         generation += 1
+        keepScriptLog()
         finishRecord(cancelled: true)
         releaseInputs()
     }
@@ -113,6 +116,7 @@ final class RunCoordinator {
         droppedText = nil
         target = nil
         record = nil
+        scriptLog = nil
     }
 
     func retry() {
@@ -143,6 +147,7 @@ final class RunCoordinator {
         command = commands.count == 1 ? commands[0] : nil
         captured = nil
         record = nil
+        scriptLog = nil
         pendingNotice = nil
         self.droppedText = droppedText
         pill.hide()
@@ -322,7 +327,8 @@ final class RunCoordinator {
     // MARK: Run
 
     private func newRecord(for command: Command?) -> RunRecord {
-        var rec = RunRecord(commandID: command?.id ?? UUID(), commandName: command?.name ?? "—")
+        var rec = RunRecord(commandID: command?.id ?? UUID(), commandName: command?.name ?? "—",
+                            fullText: store.local.keepFullTextInLog)
         rec.targetBundleID = target?.bundleID
         rec.targetPID = target?.pid
         return rec
@@ -356,6 +362,8 @@ final class RunCoordinator {
         }
         record = rec
         runLog.upsert(rec)
+        let console = ScriptLog()
+        scriptLog = console
 
         runTask?.cancel()
         runTask = Task { [weak self] in
@@ -369,35 +377,26 @@ final class RunCoordinator {
                 guard let input = self.captured?.text else { throw CaptureError.noSelection }
                 self.record?.inputLength = input.count
                 self.record?.captureMethod = self.captured?.method
-                if self.store.local.keepFullTextInLog { self.record?.inputText = input }
+                if self.record?.fullText == true { self.record?.inputText = input }
 
-                let console = ScriptLog()
                 let runner = CommandRunner(store: self.store, target: self.target, clipboard: self.clipboardAtTrigger,
                                            provider: { self.providerFor($0) }, log: console)
-                let result: RunResult
-                do {
-                    result = try await withTimeout(command.timeout) { try await runner.run(command, input: input) }
-                } catch {
-                    // What it printed helps most when it fails.
-                    if gen == self.generation {
-                        self.record?.console = console.lines
-                        self.record?.tools = console.tools
-                    }
-                    throw error
+                let (result, ready) = try await withTimeout(command.timeout) {
+                    let result = try await runner.run(command, input: input)
+                    // Off the main thread: a large image takes seconds to convert.
+                    return (result, try Deliverable(result))
                 }
                 guard gen == self.generation, !Task.isCancelled else { return }
-                self.record?.console = console.lines
-                self.record?.tools = console.tools
+                self.keepScriptLog()
 
                 switch result {
                 case .text(let text):
                     self.record?.outputLength = text.count
-                    if self.store.local.keepFullTextInLog { self.record?.outputText = text }
+                    if self.record?.fullText == true { self.record?.outputText = text }
                 case .formats(let formats):
                     self.record?.outputLength = formats.map(\.data.count).reduce(0, +)
                 }
 
-                let ready = try Deliverable(result)
                 self.apply(self.machine.handle(.resultReady))
                 let delivery = await self.output.deliver(ready, command: command, target: self.target, settings: settings)
                 guard gen == self.generation else { return }
@@ -413,19 +412,23 @@ final class RunCoordinator {
                 // cancel() already moved the machine to idle.
             } catch {
                 guard gen == self.generation else { return }
-                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                self.record?.errorMessage = message
-                let isFromScript = (error as? ScriptError)?.isFromScript == true
-                self.record?.errorLine = (error as? ScriptError)?.line
-                self.record?.errorIsFromScript = isFromScript ? true : nil
-                self.record?.errorDetail = String(describing: error)
+                let message = error.localizedDescription
+                self.record?.fail(error)
+                self.keepScriptLog() // what it printed helps most when it fails
                 self.finishRecord()
-                if case CommandError.needsApproval(let id, _) = error { self.waitingForApproval = id }
-                if isFromScript { log.error("Run failed: \(message, privacy: .private)") } else { log.error("Run failed: \(message, privacy: .public)") }
+                self.waitingForApproval = (error as? ScriptError)?.needsApproval
+                if let safe = self.record?.persisted(keepText: false).errorMessage {
+                    log.error("Run failed: \(safe, privacy: .public) (\(message, privacy: .private))")
+                }
                 let event: RunEvent = self.machine.phase == .finishing ? .outputFailed(message) : .runFailed(message)
                 self.apply(self.machine.handle(event))
             }
         }
+    }
+
+    private func keepScriptLog() {
+        record?.console = scriptLog?.lines
+        record?.tools = scriptLog?.tools
     }
 
     private func finishRecord(cancelled: Bool = false) {

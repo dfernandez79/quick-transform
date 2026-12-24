@@ -118,21 +118,19 @@ struct TargetSnapshot {
         return (before, after)
     }
 
-    /// The page URL for browsers: the nearest `AXWebArea` ancestor's `AXURL`.
+    /// The page's address: the nearest `AXWebArea` ancestor with a web `AXURL`, or
+    /// the window's document if that is a web address. Never a file path.
     func webURL() -> String? {
         var current = element
         for _ in 0..<40 {
             guard let el = current else { break }
             if AX.string(el, kAXRoleAttribute) == "AXWebArea" {
-                if let url = AX.attribute(el, kAXURLAttribute) as? URL { return url.absoluteString }
-                if let s = AX.attribute(el, kAXURLAttribute) as? String { return s }
+                let value = AX.attribute(el, kAXURLAttribute)
+                if let address = WebAddress.only((value as? URL)?.absoluteString ?? value as? String) { return address }
             }
             current = AX.element(el, kAXParentAttribute)
         }
-        if let window = appElement.flatMap({ AX.element($0, kAXFocusedWindowAttribute) }),
-           let doc = AX.string(window, kAXDocumentAttribute) {
-            return doc
-        }
-        return nil
+        let window = appElement.flatMap { AX.element($0, kAXFocusedWindowAttribute) }
+        return WebAddress.only(window.flatMap { AX.string($0, kAXDocumentAttribute) })
     }
 }

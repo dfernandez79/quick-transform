@@ -308,7 +308,7 @@ struct PromptAction: Codable {
 ```
 
 - **Group key.** A group is the `KeyCombo`. The "multiple commands per shortcut" feature is derived from the commands themselves, so it needs no separate entity.
-- **Placeholders.** `{{selection}}`, `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{date}}`, `{{before:10}}` and `{{after:10}}`. The number is how many lines to send from before or after the selection (10 if left out), from at most 4,000 characters on each side. If a prompt has no `{{selection}}`, the selection is appended after a blank line. The editor reports unknown placeholders; at run time they are left as written.
+- **Placeholders.** `{{selection}}`, `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{date}}`, `{{before:10}}` and `{{after:10}}`. The number is how many lines to send from before or after the selection (10 if left out), from at most 4,000 characters on each side. `{{url}}` is only ever an http or https address: outside a web page it is empty, so file paths are never sent. If a prompt has no `{{selection}}`, the selection is appended after a blank line. The editor reports unknown placeholders; at run time they are left as written.
 - **Context** means the extra information the command may send to the model. It is opt-in per command, because it can leak data (see §11): the app collects only what the prompt has a placeholder for.
 - **Version 1 files** had `instructions`, `template` and `context` switches. They are read as one prompt. A placeholder whose switch was off is removed, so upgrading never sends more than before. The file is rewritten as version 2 on the next edit.
 

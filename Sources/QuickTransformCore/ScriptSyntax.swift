@@ -59,6 +59,19 @@ public enum ScriptSyntax {
         return Set(Permission.allCases.filter { !names.isDisjoint(with: $0.names) })
     }
 
+    /// The names the script passes to `runCommand` as plain strings, in order.
+    public static func commandNames(_ script: String) -> [String] {
+        let code = Array(codeOnly(script).utf16), units = Array(script.utf16)
+        var names: [String] = []
+        for token in tokens(script) where token.kind == .string && token.range.length >= 2 {
+            let before = String(decoding: code[..<token.range.location], as: UTF16.self)
+            guard before.firstMatch(of: /runCommand\s*\(\s*$/) != nil else { continue }
+            let text = String(decoding: units[(token.range.location + 1)..<(NSMaxRange(token.range) - 1)], as: UTF16.self)
+            if !text.contains("\\"), !text.contains("$"), !names.contains(text) { names.append(text) }
+        }
+        return names
+    }
+
     /// Characters that can make code look different from what it does. A person who
     /// reviews a script must know about them.
     public static func hasHiddenCharacters(_ script: String) -> Bool {

@@ -382,8 +382,8 @@ export default async function (input, tools) {
 - Using something that is off stops the run: "This script needs “Run shell commands”. Turn it on in Behavior." The editor also warns when it sees the name.
 - Context is read before the script starts, so it matches the moment the shortcut was pressed.
 - `generateText` and `generateImage` take `provider`, `model`, `prompt`, `effort`, `temperature` and `maxOutputTokens`. Images need OpenRouter. `generateImage` returns a result the script can return as it is.
-- `runCommand` finds a command by its exact name. A missing or duplicated name is an error, and renaming a command warns if a script mentions it. It returns the command's result and never writes it anywhere. A script it runs keeps its own permissions and needs its own approval. Its context comes from the app the run started in. A command that is already running further up the chain is an error, so loops end.
-- `shell` runs the user's login shell (`$SHELL -l -c`) in the home folder. `stdin` is text or bytes. It returns `stdout` and `stderr` as text; `output: "bytes"` makes `stdout` a `Uint8Array`. A non-zero exit status is an error, with stderr in the log. Text should go in through `stdin`: placed inside the command, it could be run as code.
+- `runCommand` finds a command by its exact name. A missing or duplicated name is an error, a disabled one too, and renaming a command warns if a script mentions it. It returns the command's result and never writes it anywhere. A script it runs keeps its own permissions and needs its own approval. Its context comes from the app the run started in. A command that is already running further up the chain is an error, so loops end.
+- `shell` runs the user's login shell (`$SHELL -l -c`) in the home folder. `stdin` is text or bytes. It returns `stdout` and `stderr` as text; `output: "bytes"` makes `stdout` a `Uint8Array`. A non-zero exit status is an error, with stderr in the log. When the shell ends, so does everything it left in the background. Text should go in through `stdin`: placed inside the command, it could be run as code.
 
 **Results.** A script returns one of these:
 
@@ -514,6 +514,7 @@ Replacement keeps undo working (§5.3). Clipboard output intentionally **does no
 - **Retry.** Re-runs with the captured input. Retry does not capture again, because the selection may have changed.
 - **Network disclosure.** Text sent to OpenRouter leaves the device. Settings labels each command "On device" or "Sends text to OpenRouter (model X)".
 - **Scripts.** A script can only send text anywhere through a permission the user approved on this Mac (§7.3). The log lists the tools a run used.
+  - An error message that a script wrote can hold the text it worked on. Like that text, it is only written to disk when full text is on; the line number always is.
 - **Key handling.** The key is read from the Keychain only at request time.
 
 ## 12. Settings UI (SwiftUI)

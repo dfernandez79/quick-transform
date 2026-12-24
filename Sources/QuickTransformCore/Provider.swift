@@ -97,6 +97,9 @@ public struct FakeProvider: ModelProvider {
         self.behavior = behavior
     }
 
+    /// A PNG of one pixel.
+    static let pixel = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
+
     public func availability() async -> ProviderAvailability { .ready }
 
     public func run(_ request: ModelRequest) async throws -> ModelResult {
@@ -105,7 +108,7 @@ public struct FakeProvider: ModelProvider {
         switch behavior {
         case .succeed(let result): return result
         case .fail(let error): throw error
-        case .uppercase: return .text(request.prompt.uppercased())
+        case .uppercase: return request.resultKind == .image ? .image(Self.pixel, mediaType: "image/png") : .text(request.prompt.uppercased())
         }
     }
 }

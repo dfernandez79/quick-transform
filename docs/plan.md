@@ -171,17 +171,17 @@ Design §7.3. Core work is test-first.
 - [x] Code editor: monospaced, syntax colors, no smart quotes, its own undo.
 - [x] Permission switches, the hosts field, and warnings for names that are switched off.
 - [x] Approval: the "needs approval" pill with **Review**, and the review window with what changed.
-- [ ] `console.log` and the tools used in the Log window. (The tools are recorded in Phase 12.)
+- [x] `console.log` and the tools used in the Log window.
 
 **Exit:** A script can be written, allowed and run without touching JSON. A command copied from another Mac can be reviewed and approved.
 
 ## Phase 12: Scripts, context and tools
 
-- [ ] Context fields, read before the script starts and only when allowed.
-- [ ] `generateText` and `generateImage`, through the existing providers.
-- [ ] `runCommand`, with loop detection, one shared timeout, and the rename warning.
-- [ ] `shell`: login shell, text and bytes, and ending every process it started on stop.
-- [ ] `fetch`, with host checks that also apply to redirects. `https` only: App Transport Security blocks plain `http`, and local addresses get no exception.
+- [x] Context fields, read before the script starts and only when allowed.
+- [x] `generateText` and `generateImage`, through the existing providers.
+- [x] `runCommand`, with loop detection, one shared timeout, and the rename warning.
+- [x] `shell`: login shell, text and bytes, and ending every process it started on stop.
+- [x] `fetch`, with host checks that also apply to redirects. `https` only: App Transport Security blocks plain `http`, and local addresses get no exception.
 
 **Exit:** One script calls a model, another command, the network and the shell. Each fails with a clear message when its switch is off. Cancelling leaves no process running.
 

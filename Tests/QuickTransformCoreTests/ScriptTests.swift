@@ -41,8 +41,8 @@ struct ScriptEngineTests {
         let thrown = await failure("export default function (input) {\n\n  return input.missing.length;\n}")
         #expect(thrown?.line == 3)
         #expect(thrown?.message.hasPrefix("TypeError: ") == true)
-        #expect(await failure("export default async () => {\n  throw new Error('Too short');\n}") == ScriptError("Too short", line: 2))
-        #expect(await failure("export default () => { throw 'plain' }") == ScriptError("plain"))
+        #expect(await failure("export default async () => {\n  throw new Error('Too short');\n}")?.localizedDescription == "Too short (line 2)")
+        #expect(await failure("export default () => { throw 'plain' }")?.localizedDescription == "plain")
         #expect(await failure("throw new Error('while loading'); export default 1")?.message == "while loading")
     }
 

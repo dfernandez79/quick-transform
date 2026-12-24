@@ -24,10 +24,10 @@ struct ScriptCases {
     }
 
     /// Installs the commands. The first one is on the shortcut.
-    static func install(_ commands: [Command], approval: Approval = .approved) throws {
+    static func install(_ commands: [Command], approval: Approval = .approved, approving: (Command) -> Bool = { _ in true }) throws {
         var approvals = ScriptApprovals()
         if approval != .missing {
-            for command in commands {
+            for command in commands where approving(command) {
                 guard var action = command.action.script else { continue }
                 if approval == .changedAfterwards { action.script += "\n// before" }
                 approvals.approve(action, for: command.id)
@@ -51,10 +51,10 @@ struct ScriptCases {
     }
 
     /// Types text, selects its last word, runs the first command, and checks what happened.
-    func test(_ name: String, _ commands: [Command], approval: Approval = .approved, wait: Double = 15,
+    func test(_ name: String, _ commands: [Command], approval: Approval = .approved, approving: (Command) -> Bool = { _ in true }, wait: Double = 15,
               during: () -> Void = {}, _ check: (Outcome) -> (Bool, String)) -> CaseResult {
         var r = CaseResult(target: "TextEdit", test: "script: \(name)", status: .setupFailed, detail: "")
-        do { try Self.install(commands, approval: approval) } catch { r.detail = "config: \(error)"; return r }
+        do { try Self.install(commands, approval: approval, approving: approving) } catch { r.detail = "config: \(error)"; return r }
         if let why = textEdit.prepare(fixtures) { r.detail = why; return r }
         let base: Cases.Baseline
         switch Cases.setUpText() {
@@ -77,8 +77,101 @@ struct ScriptCases {
         return r
     }
 
-    func all() -> [CaseResult] { engine() + ui() }
+    func all() -> [CaseResult] { engine() + tools() + ui() }
     func ui() -> [CaseResult] { [review(), writtenInTheEditor()] }
+
+    // MARK: Context and tools
+
+    private static func running(_ command: String) -> Bool {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        p.arguments = ["-f", command]
+        p.standardOutput = FileHandle.nullDevice
+        do { try p.run() } catch { return false }
+        p.waitUntilExit()
+        return p.terminationStatus == 0
+    }
+
+    private static let upperPrompt = Command(name: "Upper", action: .prompt(PromptAction(provider: .appleOnDevice, prompt: "{{selection}}")))
+
+    /// The fake provider answers with the prompt in uppercase.
+    func tools() -> [CaseResult] {
+        let all = Set(Permission.allCases)
+        func text(_ o: Outcome) -> String { "text \"\(o.text ?? "nil")\"" }
+        return [
+            test("context", [Self.command("""
+            export default (i) => [i.app, i.windowTitle.includes("plain"), i.url === "", i.clipboard, i.before.trim(), i.after, i.date.length > 9].join("|")
+            """, permissions: [.app, .url, .clipboard, .surroundingText])]) { o in
+                let before = String(o.base.text.dropLast(o.base.word.count))
+                let expected = "TextEdit|true|true|\(Cases.sentinel)|\(before.trimmingCharacters(in: .whitespaces))||true"
+                return (o.replaced(with: expected), text(o))
+            },
+            test("a model, a command, the network and the shell in one", [
+                Self.command("""
+                export default async (input, tools) => {
+                  const model = await tools.generateText({ prompt: input.selection });
+                  const command = await tools.runCommand("Nested", input.selection);
+                  const page = await tools.fetch("https://example.org");
+                  const shell = await tools.shell("tr a-z A-Z", { stdin: input.selection });
+                  console.log("status", page.status);
+                  return [model, command, (await page.text()).includes("Example Domain"), shell.stdout].join("-");
+                }
+                """, permissions: [.models, .commands, .network, .shell], hosts: ["example.org"]),
+                Self.command("export default (i, t) => t.runCommand('Upper', i.selection)", permissions: [.commands], name: "Nested", shortcut: nil),
+                Self.upperPrompt,
+            ]) { o in
+                let word = o.base.word.uppercased()
+                let used = o.record?.tools ?? []
+                return (o.replaced(with: "\(word)-\(word)-true-\(word)") && used == ["generateText", "runCommand", "fetch", "shell"], "\(text(o)), tools \(used)")
+            },
+            test("each tool says when it is off", [Self.command("""
+            export default (i, tools) => ["generateText", "generateImage", "runCommand", "fetch", "shell"]
+              .filter((name) => { try { tools[name]("x"); } catch (e) { return e.message.includes("Turn it on in Behavior"); } }).length + " off"
+            """)]) { o in (o.replaced(with: "5 off"), text(o)) },
+            test("a command that isn't approved inside another", [
+                Self.command("export default (i, t) => t.runCommand('Nested', i.selection)", permissions: [.commands]),
+                Self.command(Self.upper, name: "Nested", shortcut: nil),
+            ], approving: { $0.name == "Script" }) { o in
+                (o.unchanged && o.record?.errorMessage?.contains("“Nested” needs your approval") == true, text(o))
+            },
+            test("a loop of commands", [
+                Self.command("export default (i, t) => t.runCommand('Nested', i.selection)", permissions: [.commands]),
+                Self.command("export default (i, t) => t.runCommand('Script', i.selection)", permissions: [.commands], name: "Nested", shortcut: nil),
+            ]) { o in (o.unchanged && o.record?.errorMessage?.contains("already running") == true, text(o)) },
+            test("a shell command that fails", [Self.command("export default (i, t) => t.shell('echo oops >&2; exit 3')", permissions: all)]) { o in
+                (o.unchanged && o.record?.errorMessage?.contains("status 3") == true, text(o))
+            },
+            test("the timeout ends shell processes", [Self.command("export default (i, t) => t.shell('sleep 301 | cat; true')", permissions: all, timeout: 2)],
+                 during: { Driver.wait(2) { Self.running("sleep 301") } }) { o in
+                (o.unchanged && o.record?.errorMessage == "Timed out after 2 s" && !Self.running("sleep 301"), Self.running("sleep 301") ? "STILL RUNNING" : "ended")
+            },
+            test("✕ ends shell processes", [Self.command("export default (i, t) => t.shell('sleep 302 | cat; true')", permissions: all)], during: {
+                Driver.wait(5) { Self.running("sleep 302") }
+                Self.pressCancel()
+            }) { o in
+                (o.unchanged && o.record?.cancelled == true && !Self.running("sleep 302"), Self.running("sleep 302") ? "STILL RUNNING" : "ended")
+            },
+            test("a host that isn't allowed", [Self.command("export default (i, t) => t.fetch('https://example.com')", permissions: all, hosts: ["example.org"])]) { o in
+                (o.unchanged && o.record?.errorMessage?.contains("can't reach example.com") == true, text(o))
+            },
+            test("plain http, also to this Mac", [Self.command("export default (i, t) => t.fetch('http://localhost:8080')", permissions: all)]) { o in
+                (o.unchanged && o.record?.errorMessage?.contains("only opens https") == true, text(o))
+            },
+            test("its own error message isn't written to disk", [Self.command("export default (i) => { throw new Error('about ' + i.selection) }")]) { o in
+                (o.unchanged && o.record?.errorMessage?.contains("isn't kept") == true, text(o))
+            },
+        ]
+    }
+
+    /// Clicks the ✕ of the pill, when it is there.
+    private static func pressCancel() {
+        var point: CGPoint?
+        Driver.wait(5) {
+            point = Driver.pillButtons().first { $0.label == "Cancel Script" }?.point
+            return point != nil
+        }
+        if let point { Driver.click(point) }
+    }
 
     // MARK: Editor and approval
 
@@ -197,21 +290,14 @@ struct ScriptCases {
             test("endless loop stops at the timeout", [Self.command(Self.loop, timeout: 2)]) { o in
                 (o.unchanged && o.record?.errorMessage == "Timed out after 2 s", "after \(o.record?.duration.map { String(format: "%.1f s", $0) } ?? "?")")
             },
-            test("endless loop stops with ✕", [Self.command(Self.loop)], during: {
-                var point: CGPoint?
-                Driver.wait(5) {
-                    point = Driver.pillButtons().first { $0.label == "Cancel Script" }?.point
-                    return point != nil
-                }
-                if let point { Driver.click(point) }
-            }) { o in
+            test("endless loop stops with ✕", [Self.command(Self.loop)], during: { Self.pressCancel() }) { o in
                 (o.unchanged && o.record?.cancelled == true && (o.record?.duration ?? 99) < 10, "cancelled \(o.record?.cancelled ?? false)")
             },
             test("runs again after a cancelled one", [Self.command(Self.upper)]) { o in
                 (o.replaced(with: o.base.word.uppercased()), "text \"\(o.text ?? "nil")\"")
             },
             test("error with its line", [Self.command("export default (input) => {\n  return input.nope.length;\n}")]) { o in
-                (o.unchanged && o.record?.errorMessage?.hasSuffix("(line 2)") == true, "text unchanged: \(o.unchanged)")
+                (o.unchanged && o.record?.errorMessage?.contains("on line 2.") == true, "text unchanged: \(o.unchanged)")
             },
             test("a permission that is off", [Self.command("export default (input) => input.clipboard")]) { o in
                 (o.unchanged && o.record?.errorMessage?.contains("needs “Clipboard”") == true, "text unchanged: \(o.unchanged)")

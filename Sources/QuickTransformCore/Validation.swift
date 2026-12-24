@@ -10,6 +10,8 @@ public enum ValidationIssue: Equatable, Sendable, CustomStringConvertible {
     /// The script uses something its switches don't allow.
     case permissionOff(Permission)
     case invalidHost(String)
+    /// A script runs a command by a name that no command has.
+    case unknownCommand(String)
 
     public var description: String {
         switch self {
@@ -20,13 +22,14 @@ public enum ValidationIssue: Equatable, Sendable, CustomStringConvertible {
         case .missingOpenRouterKey: "Add an OpenRouter API key in Settings → Providers."
         case .invalidTimeout: "Timeout must be between 1 and 600 seconds."
         case .permissionOff(let permission): "The script uses something that is off. Turn on “\(permission.label)” in Behavior."
+        case .unknownCommand(let name): "The script runs “\(name)”, but no command has that name."
         case .invalidHost(let host): "“\(host)” isn't a host name. Write it like api.example.com."
         }
     }
 }
 
 public enum CommandValidator {
-    public static func validate(_ command: Command, hasOpenRouterKey: Bool) -> [ValidationIssue] {
+    public static func validate(_ command: Command, hasOpenRouterKey: Bool, commandNames: Set<String>? = nil) -> [ValidationIssue] {
         var issues: [ValidationIssue] = []
         if command.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             issues.append(.emptyName)
@@ -38,6 +41,9 @@ public enum CommandValidator {
         case .script(let script):
             let off = ScriptSyntax.usedPermissions(script.script).subtracting(script.permissions)
             issues += Permission.allCases.filter(off.contains).map { .permissionOff($0) }
+            if let commandNames, script.permissions.contains(.commands) {
+                issues += ScriptSyntax.commandNames(script.script).filter { !commandNames.contains($0) }.map { .unknownCommand($0) }
+            }
             if script.permissions.contains(.network) {
                 issues += script.hosts.filter { !ScriptHosts.isValid($0) }.map { .invalidHost($0) }
             }

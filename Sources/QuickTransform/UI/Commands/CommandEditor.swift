@@ -19,9 +19,12 @@ struct CommandEditor: View {
 
     /// What the engine says about the script, a moment after typing stops.
     @State private var scriptError: ScriptError?
+    /// Its name when the editor opened.
+    @State private var nameBefore: String?
 
     var body: some View {
-        let issues = CommandValidator.validate(command.wrappedValue, hasOpenRouterKey: model.hasOpenRouterKey)
+        let issues = CommandValidator.validate(command.wrappedValue, hasOpenRouterKey: model.hasOpenRouterKey,
+                                               commandNames: Set(model.store.commands.map(\.name)))
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 16) {
@@ -33,6 +36,7 @@ struct CommandEditor: View {
                         .help(command.wrappedValue.enabled ? "Turn off this command" : "Turn on this command")
                 }
                 IssueList(issues: issues.filter { $0 == .emptyName })
+                if let renamed { Label(renamed, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
                 shortcutRow
                 if needsApproval { approvalRow }
                 TabPicker(tab: $tab, flagged: flagged(issues))
@@ -49,6 +53,7 @@ struct CommandEditor: View {
                 BehaviorTab(command: command, issues: shown)
             }
         }
+        .onAppear { if nameBefore == nil { nameBefore = command.wrappedValue.name } }
         .task(id: command.wrappedValue.action.script?.script) {
             guard let script = command.wrappedValue.action.script?.script else { return scriptError = nil }
             try? await Task.sleep(for: .milliseconds(400))
@@ -56,6 +61,16 @@ struct CommandEditor: View {
             let error = await ScriptEngine.check(script)
             if !Task.isCancelled { scriptError = error }
         }
+    }
+
+    /// Scripts find a command by its name, so a new name can break them.
+    private var renamed: String? {
+        guard let nameBefore, !model.store.commands.contains(where: { $0.name == nameBefore }) else { return nil }
+        let scripts = model.store.commands.filter { command in
+            command.action.script.map { ScriptSyntax.commandNames($0.script).contains(nameBefore) } ?? false
+        }
+        guard !scripts.isEmpty else { return nil }
+        return "\(scripts.map { "“\($0.displayName)”" }.formatted()) still \(scripts.count == 1 ? "uses" : "use") the old name, “\(nameBefore)”."
     }
 
     private var needsApproval: Bool {
@@ -104,7 +119,7 @@ private extension ValidationIssue {
     /// The tab that can fix it. Nil for the ones shown at the top.
     var tab: CommandEditor.Tab? {
         switch self {
-        case .unknownPlaceholder, .imageOnDevice, .missingModel, .missingOpenRouterKey, .permissionOff: .transformation
+        case .unknownPlaceholder, .imageOnDevice, .missingModel, .missingOpenRouterKey, .permissionOff, .unknownCommand: .transformation
         case .invalidTimeout, .invalidHost: .behavior
         case .emptyName: nil
         }

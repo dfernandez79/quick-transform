@@ -32,6 +32,8 @@ public struct ScriptError: Error, Sendable, Equatable, LocalizedError {
     public var message: String
     /// Where in the script, from 1.
     public var line: Int?
+    /// The message comes from the script, so it can hold the user's text.
+    public var isFromScript = false
 
     public init(_ message: String, line: Int? = nil) {
         self.message = message
@@ -150,6 +152,8 @@ private final class Session {
     private let context: OpaquePointer
     private var calls: [Int32: Call] = [:]
     private var lastCall: Int32 = 0
+    /// Messages this app wrote. Any other error message comes from the script.
+    private var ownMessages: Set<String>
 
     /// Runs before the script, and builds what it sees. Gives a function that calls
     /// the script's default export. What is off throws when it is read; it isn't
@@ -191,6 +195,7 @@ private final class Session {
     init(engine: ScriptEngine, mailbox: Mailbox) {
         self.engine = engine
         self.mailbox = mailbox
+        ownMessages = Set(engine.offInputs.values).union(engine.offTools.values)
         runtime = JS_NewRuntime()
         JS_SetMemoryLimit(runtime, engine.memoryLimit)
         JS_SetMaxStackSize(runtime, 1 << 20)
@@ -369,6 +374,7 @@ private final class Session {
     private func makeError(_ error: any Error) -> JSValue {
         let object = JS_NewError(context)
         let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        ownMessages.insert(message)
         JS_SetPropertyStr(context, object, "message", make(.string(message)))
         return object
     }
@@ -391,13 +397,17 @@ private final class Session {
         // With no memory left there may not even be an error object.
         if JS_IsNull(thrown) { return ScriptError(Self.outOfMemory) }
         guard JS_IsError(thrown) else {
-            return ScriptError(string(thrown) ?? "The script threw something that can't be shown.")
+            var error = ScriptError(string(thrown) ?? "The script threw something that can't be shown.")
+            error.isFromScript = true
+            return error
         }
         let name = property("name", of: thrown), message = property("message", of: thrown) ?? ""
         if message == "out of memory" { return ScriptError(Self.outOfMemory) }
         // A plain Error is one the script or a tool made, with a message for the user.
         let text = name == nil || name == "Error" ? message : message.isEmpty ? name! : "\(name!): \(message)"
-        return ScriptError(text.isEmpty ? "The script failed." : text, line: property("stack", of: thrown).flatMap(Self.line))
+        var error = ScriptError(text.isEmpty ? "The script failed." : text, line: property("stack", of: thrown).flatMap(Self.line))
+        error.isFromScript = !ownMessages.contains(message)
+        return error
     }
 
     private static let outOfMemory = "The script used too much memory."

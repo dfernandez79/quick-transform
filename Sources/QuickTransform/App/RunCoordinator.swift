@@ -371,19 +371,23 @@ final class RunCoordinator {
                 self.record?.captureMethod = self.captured?.method
                 if self.store.local.keepFullTextInLog { self.record?.inputText = input }
 
-                let console = ConsoleLog()
+                let console = ScriptLog()
                 let runner = CommandRunner(store: self.store, target: self.target, clipboard: self.clipboardAtTrigger,
-                                           provider: { self.providerFor($0) }, log: { console.add($0) })
+                                           provider: { self.providerFor($0) }, log: console)
                 let result: RunResult
                 do {
                     result = try await withTimeout(command.timeout) { try await runner.run(command, input: input) }
                 } catch {
                     // What it printed helps most when it fails.
-                    if gen == self.generation { self.record?.console = console.lines }
+                    if gen == self.generation {
+                        self.record?.console = console.lines
+                        self.record?.tools = console.tools
+                    }
                     throw error
                 }
                 guard gen == self.generation, !Task.isCancelled else { return }
                 self.record?.console = console.lines
+                self.record?.tools = console.tools
 
                 switch result {
                 case .text(let text):
@@ -410,10 +414,13 @@ final class RunCoordinator {
                 guard gen == self.generation else { return }
                 let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
                 self.record?.errorMessage = message
+                let isFromScript = (error as? ScriptError)?.isFromScript == true
+                self.record?.errorLine = (error as? ScriptError)?.line
+                self.record?.errorIsFromScript = isFromScript ? true : nil
                 self.record?.errorDetail = String(describing: error)
                 self.finishRecord()
                 if case CommandError.needsApproval(let id, _) = error { self.waitingForApproval = id }
-                log.error("Run failed: \(message, privacy: .public)")
+                if isFromScript { log.error("Run failed: \(message, privacy: .private)") } else { log.error("Run failed: \(message, privacy: .public)") }
                 let event: RunEvent = self.machine.phase == .finishing ? .outputFailed(message) : .runFailed(message)
                 self.apply(self.machine.handle(event))
             }

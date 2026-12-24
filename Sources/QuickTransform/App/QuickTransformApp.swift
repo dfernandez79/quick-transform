@@ -1,4 +1,5 @@
 import AppKit
+import QuickTransformCore
 
 /// AppKit's life cycle instead of a SwiftUI `App`: SwiftUI alone takes several
 /// megabytes, and the app is idle in the menu bar almost all the time. SwiftUI
@@ -29,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         model.store.saveNow()
+        ScriptShell.stopAll()
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }

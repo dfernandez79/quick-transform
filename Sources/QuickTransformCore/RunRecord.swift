@@ -40,6 +40,10 @@ public struct RunRecord: Codable, Sendable, Identifiable, Equatable {
     /// What a script printed with console.log. On disk only when "Keep full text
     /// in log" is on, since it can hold the text.
     public var console: [String]?
+    /// The error message comes from a script, so it can hold the text too.
+    public var errorIsFromScript: Bool?
+    /// The line of the script with the error.
+    public var errorLine: Int?
     /// The tools a script used, in the order of their first use.
     public var tools: [String]?
     /// Present only when "Keep full text in log" is on.
@@ -68,6 +72,10 @@ public struct RunRecord: Codable, Sendable, Identifiable, Equatable {
             r.inputText = nil
             r.outputText = nil
             r.console = nil
+            if r.errorIsFromScript == true {
+                r.errorMessage = "The script failed\(r.errorLine.map { " on line \($0)" } ?? ""). Its message isn't kept in the log."
+                r.errorDetail = nil
+            }
         }
         return r
     }

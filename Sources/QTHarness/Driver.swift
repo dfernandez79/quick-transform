@@ -252,6 +252,25 @@ enum Driver {
         find(in: app) { string($0, "AXDOMIdentifier") == domID }
     }
 
+    static func element(at p: CGPoint) -> AXUIElement? {
+        var el: AXUIElement?
+        return AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &el) == .success ? el : nil
+    }
+
+    /// Quick Transform's feedback pill, in top-left coordinates: its window at the
+    /// status bar level that is below the menu bar, where the icon is.
+    static func pillFrame() -> CGRect? {
+        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "app.quicktransform").first?.processIdentifier,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        return list.lazy.compactMap { info -> CGRect? in
+            guard info[kCGWindowOwnerPID as String] as? pid_t == pid,
+                  info[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.statusWindow)),
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds), frame.minY > 5 else { return nil }
+            return frame
+        }.first
+    }
+
     /// Center of an element in global top-left coordinates (what CGEvent uses).
     static func center(_ el: AXUIElement) -> CGPoint? {
         guard let pv = attr(el, kAXPositionAttribute), let sv = attr(el, kAXSizeAttribute) else { return nil }

@@ -39,13 +39,22 @@ final class PillModel {
 enum PillThumbnail {
     static let height: CGFloat = 40
 
+    /// SVG and PDF have no pixels, so they are drawn at the size they are shown.
+    private static func drawing(from data: Data) -> NSImage? {
+        guard let image = NSImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
+        let size = NSSize(width: min(image.size.width * height / image.size.height, 160), height: height)
+        let scale = min(size.width / image.size.width, size.height / image.size.height)
+        image.size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+        return image
+    }
+
     /// Decodes the image at the size it is shown, not at full size: a 2048 × 2048
     /// image takes 16 MB.
     static func make(from data: Data) -> NSImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
               let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = info[kCGImagePropertyPixelWidth] as? CGFloat,
-              let pixelHeight = info[kCGImagePropertyPixelHeight] as? CGFloat, width > 0, pixelHeight > 0 else { return nil }
+              let pixelHeight = info[kCGImagePropertyPixelHeight] as? CGFloat, width > 0, pixelHeight > 0 else { return drawing(from: data) }
         let scale: CGFloat = 2
         // The limit applies to the longer side.
         let maxPixels = height * scale * max(1, width / pixelHeight)

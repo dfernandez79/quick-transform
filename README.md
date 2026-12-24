@@ -1,6 +1,6 @@
 # Quick Transform
 
-Quick Transform is a macOS menu-bar app. Select text in any app and press a global shortcut. A command (usually an AI prompt) runs on the selection while a small pill shows progress, and then the result either replaces the selection or goes to the clipboard. Several commands can share one shortcut: a numbered chooser appears, and `shortcut` then `2` runs the second command directly.
+Quick Transform is a macOS menu-bar app. Select text in any app and press a global shortcut. A command (an AI prompt or a script in JavaScript) runs on the selection while a small pill shows progress, and then the result either replaces the selection or goes to the clipboard. Several commands can share one shortcut: a numbered chooser appears, and `shortcut` then `2` runs the second command directly.
 
 See [docs/design.md](docs/design.md) and [docs/plan.md](docs/plan.md).
 
@@ -53,12 +53,80 @@ The config file is plain JSON, and the app reloads it when it changes on disk. A
 - **Version 1 files** (`"instructions"`, `"template"`, `"context"`) are still read, and are rewritten as version 2 on the next edit.
 - **Secrets:** API keys are kept in the Keychain, never in this file.
 
+## Scripts
+
+A command can be a script instead of a prompt. In **Edit Commands**, set **Transform with** to **JavaScript**. A script is a module whose default export gets the selection and returns the result:
+
+```js
+export default function (input) {
+  return input.selection.split("\n").sort().join("\n");
+}
+```
+
+It can use more than the selection, but only what you turn on in **Behavior**. Everything there is off in a new script.
+
+| Switch | Gives the script |
+|---|---|
+| (always) | `input.selection`, and `input.date` in ISO 8601 |
+| App and window title | `input.app`, `input.windowTitle` |
+| Page URL | `input.url` |
+| Clipboard | `input.clipboard` |
+| Text around the selection | `input.before`, `input.after`, up to 4,000 characters each |
+| Ask AI models | `tools.generateText({ prompt })`, `tools.generateImage({ model, prompt })`. Also `provider`, `effort`, `temperature` and `maxOutputTokens` |
+| Run other commands | `tools.runCommand("Name", text)` |
+| Fetch from the network | `tools.fetch(url, { method, headers, body })`, `https` only. You can limit it to some hosts |
+| Run shell commands | `tools.shell(command, { stdin, output })`, in your login shell and home folder |
+
+All tools return promises, so use `await`. `console.log` writes to the run's entry in the log. There are no imports, timers or `Intl`.
+
+**What it returns.** A string replaces the selection, exactly as returned. `{ type, data }` goes to the clipboard, with any MIME type macOS knows and a string or bytes. A list of those puts the same thing on the clipboard in several formats.
+
+**A diagram from a description.** With "Ask AI models" and "Run shell commands" on, and [Mermaid's CLI](https://github.com/mermaid-js/mermaid-cli) installed (`npm install -g @mermaid-js/mermaid-cli`):
+
+```js
+export default async function (input, tools) {
+  const code = await tools.generateText({
+    model: "vendor/model",
+    prompt: "Write a Mermaid diagram for this text. Return only the code, without a fence.\n\n" + input.selection,
+  });
+  const png = await tools.shell("mmdc --input - --output - --outputFormat png", {
+    stdin: code,
+    output: "bytes",
+  });
+  return { type: "image/png", data: png.stdout };
+}
+```
+
+Pass text to the shell through `stdin`, as here. Text placed inside the command could be run as code.
+
+**A Markdown link to the page**, with "Page URL" on:
+
+```js
+export default (input) => `[${input.selection}](${input.url})`;
+```
+
+**Approval.** Each Mac approves the scripts it runs. A script you write in the app is approved. One that arrives in `config.json`, or changes there, doesn't run until you review and allow it. The approval covers that exact script, its switches and its hosts.
+
+In `config.json` a script is a list of lines (one string works too):
+
+```json
+"action": {
+  "type": "script",
+  "script": ["export default (input) =>", "  input.selection.toUpperCase();"],
+  "permissions": ["url", "network"],
+  "hosts": ["api.github.com"]
+}
+```
+
+The names for `permissions` are `app`, `url`, `clipboard`, `surroundingText`, `models`, `commands`, `network` and `shell`.
+
 ## Sharing the config (dotfiles)
 
 `config.json` holds only your commands and settings, so it is safe to commit to a public repository:
 
 - **API keys** live in the macOS Keychain, never in the file.
 - **This Mac's state** stays out of the file: Pause Shortcuts, "Keep full text in the run log", and the Debug menu's read and write methods are stored in the app's local preferences.
+- **Script approvals** are kept on each Mac, so a script from your dotfiles asks once on every Mac.
 - **Built-in app overrides** (the terminals that only get clipboard output) are not written. Only overrides you add or change are.
 
 **Where the file lives.** The app uses `~/.config/quick-transform/config.json` if it exists; otherwise it uses `~/Library/Application Support/QuickTransform/config.json`. The path may be a symlink into your dotfiles repository. Saves follow the link instead of replacing it, and edits to the target are picked up while the app runs. To move an existing config:
@@ -84,4 +152,4 @@ The run log (`runs.jsonl`) and the model cache stay in `~/Library/Application Su
 
 ## Status
 
-The Core logic is unit tested (`swift test`). The app runs. In TextEdit, capture, paste-replace with a one-step undo, and clipboard restore all work. Safari page text correctly falls back to the clipboard, and the chooser's fast path works. An automated run in a Tart VM (`scripts/vm-test.sh`) passes for TextEdit, Notes, Safari, Chrome, VS Code, the read-only targets and the chooser. Phase 1's gate still needs Mail, Slack, Xcode and Pages by hand: see [docs/app-matrix.md](docs/app-matrix.md).
+The Core logic is unit tested (`swift test`). The app runs. In TextEdit, capture, paste-replace with a one-step undo, and clipboard restore all work. Safari page text correctly falls back to the clipboard, and the chooser's fast path works. An automated run in a Tart VM (`scripts/vm-test.sh`) passes for TextEdit, Notes, Safari, Chrome, VS Code, the read-only targets, the chooser and scripts. Phase 1's gate still needs Mail, Slack, Xcode and Pages by hand: see [docs/app-matrix.md](docs/app-matrix.md).

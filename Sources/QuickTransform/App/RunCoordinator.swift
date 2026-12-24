@@ -315,8 +315,8 @@ final class RunCoordinator {
     }
 
     private func lastThumbnail() -> NSImage? {
-        guard case .formats(let formats) = output.lastResult else { return nil }
-        return formats.lazy.compactMap { PillThumbnail.make(from: $0.data) }.first
+        guard case .content(let content) = output.lastResult, let picture = content.picture else { return nil }
+        return PillThumbnail.make(from: picture.data)
     }
 
     // MARK: Run
@@ -397,8 +397,9 @@ final class RunCoordinator {
                     self.record?.outputLength = formats.map(\.data.count).reduce(0, +)
                 }
 
+                let ready = try Deliverable(result)
                 self.apply(self.machine.handle(.resultReady))
-                let delivery = await self.output.deliver(result, command: command, target: self.target, settings: settings)
+                let delivery = await self.output.deliver(ready, command: command, target: self.target, settings: settings)
                 guard gen == self.generation else { return }
                 self.hasLastResult = true
                 self.pendingNotice = self.droppedText != nil && self.target == nil && delivery.outcome == .copiedFallback

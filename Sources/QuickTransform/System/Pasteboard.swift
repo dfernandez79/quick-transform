@@ -1,4 +1,5 @@
 import AppKit
+import QuickTransformCore
 
 /// A full copy of the general pasteboard: every item, every type (design §5.1 step 3.1).
 @MainActor
@@ -60,11 +61,13 @@ enum Pasteboard {
         pb.setString(string, forType: .string)
     }
 
-    /// macOS offers a TIFF made from the PNG to the apps that ask for one. Making it
+    /// One item, so an app picks the format it likes best. macOS offers a TIFF made from the PNG to the apps that ask for one. Making it
     /// here would take 16 MB for a 2048 × 2048 image.
-    static func write(image png: Data, _ pb: NSPasteboard = .general) {
+    static func write(_ content: ClipboardContent, _ pb: NSPasteboard = .general) {
         pb.clearContents()
-        pb.setData(png, forType: .png)
+        let item = NSPasteboardItem()
+        for format in content.items { item.setData(format.data, forType: .init(format.type.identifier)) }
+        pb.writeObjects([item])
     }
 
     /// Polls for a change-count bump, up to `timeoutMs`.

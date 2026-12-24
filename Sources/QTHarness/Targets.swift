@@ -29,6 +29,7 @@ struct Fixtures {
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("qt-harness", isDirectory: true)
         try? FileManager.default.removeItem(at: dir)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try #"{\rtf1\ansi }"#.write(to: richFile, atomically: true, encoding: .utf8)
         try "".write(to: textFile, atomically: true, encoding: .utf8)
         try """
         <!doctype html><html><head><meta charset="utf-8"><title>QT harness</title></head>
@@ -42,6 +43,7 @@ struct Fixtures {
     }
 
     var textFile: URL { dir.appendingPathComponent("plain.txt") }
+    var richFile: URL { dir.appendingPathComponent("rich.rtf") }
     var htmlFile: URL { dir.appendingPathComponent("page.html") }
     var pdfFile: URL { dir.appendingPathComponent("doc.pdf") }
 

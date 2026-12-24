@@ -18,7 +18,8 @@ func option(_ name: String) -> String? {
     return args[args.index(after: i)]
 }
 let outDir = URL(fileURLWithPath: option("--out") ?? FileManager.default.temporaryDirectory.appendingPathComponent("qt-results").path)
-/// Comma-separated target names, "chooser", "cancel", "scripts", "scripts-ui" or "scripts-tools".
+/// Comma-separated target names, "chooser", "cancel", "scripts", "scripts-ui", "scripts-tools",
+/// "scripts-formats" or "paste".
 let only = option("--only").map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
 
 func log(_ s: String) {
@@ -115,13 +116,27 @@ if only == nil || only!.contains("cancel") {
     Driver.quit("com.apple.TextEdit")
 }
 
-if only == nil || !only!.isDisjoint(with: ["scripts", "scripts-ui", "scripts-tools"]) {
+if only == nil || !only!.isDisjoint(with: ["scripts", "scripts-ui", "scripts-tools", "scripts-formats"]) {
     _ = textEdit.prepare(fixtures) // warm-up, as above
     Driver.pause(ms: 3000)
     let cases = ScriptCases(fixtures: fixtures, textEdit: textEdit)
-    let part = only.flatMap { $0.contains("scripts-ui") ? cases.ui() : $0.contains("scripts-tools") ? cases.tools() : nil } ?? cases.all()
+    let part = only.flatMap { $0.contains("scripts-ui") ? cases.ui() : $0.contains("scripts-tools") ? cases.tools() : $0.contains("scripts-formats") ? cases.formats() : nil } ?? cases.all()
     for r in part { record(r) }
     Driver.quit("com.apple.TextEdit")
+}
+
+if only == nil || only!.contains("paste") {
+    let rich = Target(name: "TextEdit (rich text)", bundleID: "com.apple.TextEdit", kind: .editable) { f in
+        guard Driver.open(f.richFile, app: "TextEdit"), Driver.wait(10, { Driver.focusedRole() == "AXTextArea" }) else { return "could not open TextEdit" }
+        return nil
+    }
+    let names: Set = ["Notes", "Safari contenteditable", "Chrome contenteditable", "VS Code"]
+    for t in [rich] + targets.filter({ names.contains($0.name) }) where t.installed {
+        _ = t.prepare(fixtures) // warm-up, as above
+        Driver.pause(ms: 3000)
+        record(ScriptCases.paste(t, fixtures))
+        Driver.quit(t.bundleID)
+    }
 }
 
 // Leave the guest with the default starter config.

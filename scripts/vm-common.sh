@@ -4,7 +4,8 @@ BASE_VM="${BASE_VM:-qt-base}"        # pulled from ghcr.io/cirruslabs/macos-gold
 GOLDEN_VM="${GOLDEN_VM:-qt-golden}"  # BASE_VM plus apps and Accessibility grants
 SHARE="/Volumes/My Shared Files/qt" # build/ as seen from the guest
 
-vm_exists() { tart list --quiet 2>/dev/null | grep -qx "$1"; }
+# Not a pipe into grep -q: it can stop reading early, which pipefail takes for a failure.
+vm_exists() { [[ $'\n'"$(tart list --quiet 2>/dev/null)"$'\n' == *$'\n'"$1"$'\n'* ]]; }
 
 # Starts a VM in the background with build/ shared, then waits for the guest agent.
 vm_start() {

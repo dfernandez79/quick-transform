@@ -44,7 +44,8 @@ struct ScriptCases {
         /// The whole text afterwards.
         var text: String?
         var clipboard: String?
-        var changeCount: Int
+        /// What was on the clipboard, one dictionary for each item.
+        var items: [[String: Data]]
 
         var unchanged: Bool { text == base.text }
         func replaced(with word: String) -> Bool { text == String(base.text.dropLast(base.word.count)) + word }
@@ -67,17 +68,22 @@ struct ScriptCases {
         during()
         let record = watcher.newRecord(timeout: wait)
         Cases.annotate(&r, record)
+        if name == "an SVG" { Driver.screenshot("pill-svg") } // its thumbnail
         Driver.pause(ms: 700)
-        let clipboard = Driver.clipboard, count = Driver.pasteboard.changeCount
+        let clipboard = Driver.clipboard
+        // Before reading the text, which uses the clipboard.
+        let items = (Driver.pasteboard.pasteboardItems ?? []).map { item in
+            Dictionary(uniqueKeysWithValues: item.types.compactMap { type in item.data(forType: type).map { (type.rawValue, $0) } })
+        }
         let (ok, detail) = check(Outcome(base: base, record: record,
                                          text: Driver.readAll()?.trimmingCharacters(in: .newlines),
-                                         clipboard: clipboard, changeCount: count))
+                                         clipboard: clipboard, items: items))
         r.status = ok ? .pass : .fail
         r.detail = detail + (record?.errorMessage.map { " [error: \($0)]" } ?? (record == nil ? " [no run record]" : ""))
         return r
     }
 
-    func all() -> [CaseResult] { engine() + tools() + ui() }
+    func all() -> [CaseResult] { engine() + tools() + formats() + ui() }
     func ui() -> [CaseResult] { [review(), writtenInTheEditor()] }
 
     // MARK: Context and tools
@@ -171,6 +177,97 @@ struct ScriptCases {
             return point != nil
         }
         if let point { Driver.click(point) }
+    }
+
+    // MARK: Clipboard formats
+
+    static let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="teal"/></svg>"#
+
+    func formats() -> [CaseResult] {
+        func copied(_ o: Outcome, _ expected: Set<String>) -> (Bool, String) {
+            let types = o.items.first?.keys.sorted() ?? []
+            // macOS adds others, such as TIFF for a PNG.
+            return (o.unchanged && o.record?.outcome == .copied && expected.isSubset(of: types) && o.items.count == 1, "\(types)")
+        }
+        var results = [
+            test("an SVG", [Self.command("export default () => ({ type: 'image/svg+xml', data: `\(Self.svg)` })")]) { o in
+                let (ok, detail) = copied(o, ["public.svg-image", "public.utf8-plain-text"])
+                return (ok && o.clipboard == Self.svg, detail)
+            },
+            test("a generated image", [Self.command("export default (i, t) => t.generateImage({ model: 'a/b', prompt: i.selection })", permissions: [.models])]) { o in
+                let (ok, detail) = copied(o, ["public.png"])
+                return (ok && o.clipboard == nil, detail)
+            },
+            test("an SVG and a PNG together", [Self.command("""
+            export default async (i, t) => [{ type: 'image/svg+xml', data: `\(Self.svg)` }, await t.generateImage({ model: 'a/b', prompt: 'x' })]
+            """, permissions: [.models])]) { o in copied(o, ["public.svg-image", "public.png", "public.utf8-plain-text"]) },
+            test("an image that can't be read", [Self.command("export default () => ({ type: 'image/png', data: 'no' })")]) { o in
+                (o.unchanged && o.clipboard == Cases.sentinel && o.record?.errorMessage?.contains("isn't an image") == true, "clipboard kept: \(o.clipboard == Cases.sentinel)")
+            },
+        ]
+        results.append(mermaid())
+        return results
+    }
+
+    /// The example in the README, with the real tool. Skipped where it isn't installed.
+    func mermaid() -> CaseResult {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        p.arguments = ["-lc", "which mmdc"]
+        p.standardOutput = FileHandle.nullDevice
+        try? p.run()
+        p.waitUntilExit()
+        guard p.terminationStatus == 0 else {
+            return CaseResult(target: "TextEdit", test: "script: Mermaid to PNG", status: .skipped, detail: "mmdc is not installed")
+        }
+        return test("Mermaid to PNG", [Self.command("""
+        export default async function (input, tools) {
+          const code = `graph TD; A[${input.selection}] --> B[World]`;
+          const png = await tools.shell("mmdc --input - --output - --outputFormat png", { stdin: code, output: "bytes" });
+          return { type: "image/png", data: png.stdout };
+        }
+        """, permissions: [.shell], timeout: 60)], wait: 60) { o in
+            let png = o.items.first?["public.png"]
+            let image = png.flatMap { NSBitmapImageRep(data: $0) }
+            try? png?.write(to: outDir.appendingPathComponent("mermaid.png"))
+            return (o.unchanged && o.record?.outcome == .copied && (image?.pixelsWide ?? 0) > 50, "\(image?.pixelsWide ?? 0) × \(image?.pixelsHigh ?? 0) pixels")
+        }
+    }
+
+    /// What apps make of each format (docs/app-matrix.md). Not pass or fail: they
+    /// choose. The clipboard is written as the app writes it.
+    static func paste(_ target: Target, _ fixtures: Fixtures) -> CaseResult {
+        var r = CaseResult(target: target.name, test: "what pasting gives", status: .setupFailed, detail: "")
+        let picture = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 200, pixelsHigh: 100, bitsPerSample: 8, samplesPerPixel: 4,
+                                       hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let png = ResultFormat(type: "image/png", data: picture.representation(using: .png, properties: [:])!)
+        let svg = ResultFormat(type: "image/svg+xml", data: Data(Self.svg.utf8))
+        let html = ResultFormat(type: "text/html", data: Data("<b>ñandú</b>".utf8))
+        let cases = [("SVG", [svg]), ("PNG", [png]), ("SVG and PNG", [svg, png]), ("HTML", [html])]
+        var notes: [String] = []
+        // Once: TextEdit asks what to do with a text file that got an image, when it is opened again.
+        if let why = target.prepare(fixtures) { r.detail = why; return r }
+        for (name, formats) in cases {
+            Driver.cmd(.a)
+            Driver.press(.delete)
+            guard let content = try? ClipboardContent(formats) else { r.detail = "no content"; return r }
+            let item = NSPasteboardItem()
+            for format in content.items { item.setData(format.data, forType: .init(format.type.identifier)) }
+            Driver.pasteboard.clearContents()
+            Driver.pasteboard.writeObjects([item])
+            Driver.cmd(.v)
+            Driver.pause(ms: 1500)
+            Driver.setClipboard("")
+            let text = Driver.readAll() ?? ""
+            let types = Set(Driver.pasteboard.types?.map(\.rawValue) ?? [])
+            let markup = Driver.pasteboard.string(forType: .html) ?? ""
+            let hasImage = !types.isDisjoint(with: ["com.apple.flat-rtfd", "public.png", "public.tiff", "com.apple.notes.richtext"]) && !text.contains("<") && name != "HTML" || markup.contains("<img")
+            let result = hasImage ? "an image" : text.contains("ñandú") ? (text.contains("<b>") ? "its source" : "formatted text") : text.contains("<svg") ? "its source" : text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "nothing" : "“\(text.prefix(30))”"
+            notes.append("\(name): \(result)")
+        }
+        r.status = .pass
+        r.detail = notes.joined(separator: "; ")
+        return r
     }
 
     // MARK: Editor and approval

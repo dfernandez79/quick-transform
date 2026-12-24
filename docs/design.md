@@ -331,7 +331,7 @@ struct ScriptAction: Codable {
 
 ### 7.3 Scripts
 
-Status: designed, not built yet (plan, Phases 10–13). Mockup: <https://claude.ai/artifact/86UJAd6kJdFfyW1oyGVd43>. Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
+Status: built (plan, Phases 10–13). Mockup: <https://claude.ai/artifact/86UJAd6kJdFfyW1oyGVd43>. Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 A script is a JavaScript module whose default export is the transformation. It may be `async`.
 
@@ -495,7 +495,9 @@ For results with a type (§7.3):
 - `text/plain` is the same as a plain string.
 - PNG, JPEG and other bitmap images are written as PNG. SVG and PDF are kept as they are. SVG is not converted to PNG automatically: macOS leaves out HTML inside an SVG, which would lose the labels of many Mermaid diagrams.
 - Text formats, such as SVG and HTML, also put their source on the clipboard as plain text, unless the script returned its own `text/plain`.
-- A type macOS doesn't know, or image data that can't be read, is an error.
+- HTML that doesn't name its encoding gets a `<meta charset="utf-8">`. Without it, Notes reads it as Latin-1 and breaks every accent.
+- RTF is the exception among text formats: its source means nothing to a person, so it is not added as plain text.
+- A type macOS doesn't know, or image data that can't be read, is an error, and nothing is copied.
 
 Post-processing for text output of prompts (each step can be turned off per command):
 
@@ -539,8 +541,10 @@ A standard macOS settings window (AppKit's toolbar tab style): an icon per page,
   - the run state machine;
   - post-processing;
   - OpenRouter request encoding and response decoding (fixtures, including image responses and error bodies);
-  - token estimation guards.
+  - token estimation guards;
+  - scripts: the engine and its limits, approvals, results and clipboard formats, the shell (real processes), and `fetch` (a fake network).
 - **Integration.** A `FakeProvider` (configurable delay, result, or error) drives the whole pipeline without network access.
+- **VM harness.** `scripts/vm-test.sh` drives the real app in a throwaway VM: the app matrix, the chooser, and scripts from the shortcut to the clipboard, with approval, every tool, and stopping a run. It needs the network for one `fetch` case.
 - **Manual app matrix.** A checklist is run at the end of each phase.
   - Editable targets: TextEdit, Notes, Mail compose, Safari (textarea and contenteditable), Chrome, Slack (Electron), VS Code (Electron), Xcode, Pages.
   - Read-only targets, which must fall back to the clipboard: Safari page text, Preview PDF, Terminal.

@@ -41,6 +41,19 @@ These must fall back to the clipboard and show a notice. Nothing may be pasted i
 - [x] The event tap is removed after the chooser closes. (VM run)
 - [ ] Does the active event tap need **Input Monitoring** as well as Accessibility? On macOS 27.2 (VM run, 2026-11-27) the chooser's tap worked with only Accessibility explicitly granted. The Input Monitoring status itself was not read back, and macOS 26 is not checked yet.
 
+## Pasting script results
+
+What each app makes of the formats a script can return (VM run, 2026-12-24, `scripts/vm-test.sh run --only paste`). The app chooses the format, so these are not passes or failures. An SVG alone also puts its source on the clipboard as plain text. Rich text in TextEdit is not recorded yet.
+
+| App | SVG | PNG | SVG and PNG | HTML |
+|---|---|---|---|---|
+| Notes | its source | an image | an image | formatted text |
+| Safari contenteditable | its source | an image | an image | formatted text |
+| Chrome contenteditable | its source | an image | an image | formatted text |
+| VS Code | its source | nothing | its source | its source |
+
+So a script that wants a picture everywhere returns a PNG, alone or next to the SVG.
+
 ## Automated VM results
 
 ### 2026-11-27 (second run) · macOS 27.2 (26B123) · fake provider · 36 passed, 0 failed

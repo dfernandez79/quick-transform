@@ -8,26 +8,40 @@ struct DeliveryResult {
     var notice: String?
 }
 
+/// A result that is ready to be written.
+enum Deliverable {
+    case text(String)
+    case content(ClipboardContent)
+
+    /// Throws when it can't be, such as an image that can't be read.
+    init(_ result: RunResult) throws {
+        switch result {
+        case .text(let text): self = .text(text)
+        case .formats(let formats): self = .content(try ClipboardContent(formats))
+        }
+    }
+}
+
 /// Writing the result back (design §5.3, §10).
 @MainActor
 final class OutputService {
     /// The last result is always kept, so it can be recovered when a paste fails silently.
-    private(set) var lastResult: RunResult?
+    private(set) var lastResult: Deliverable?
 
     func copyLastResult() -> Bool {
         switch lastResult {
         case .text(let s): Pasteboard.write(s); return true
-        case .formats(let formats): write(formats); return true
+        case .content(let content): Pasteboard.write(content); return true
         case nil: return false
         }
     }
 
-    func deliver(_ result: RunResult, command: Command, target: TargetSnapshot?, settings: AppSettings) async -> DeliveryResult {
+    func deliver(_ result: Deliverable, command: Command, target: TargetSnapshot?, settings: AppSettings) async -> DeliveryResult {
         lastResult = result
         switch result {
-        case .formats(let formats):
-            let png = write(formats)
-            if settings.saveImagesToDownloads { Self.saveToDownloads(png) }
+        case .content(let content):
+            Pasteboard.write(content)
+            if settings.saveImagesToDownloads, let picture = content.picture { Self.saveToDownloads(picture) }
             return DeliveryResult(outcome: .copied, method: .clipboard)
 
         case .text(let text):
@@ -61,13 +75,6 @@ final class OutputService {
         }
     }
 
-    @discardableResult
-    private func write(_ formats: [ResultFormat]) -> Data {
-        let png = Self.pngData(formats[0].data, mediaType: formats[0].type) ?? formats[0].data
-        Pasteboard.write(image: png)
-        return png
-    }
-
     /// Paste write: snapshot, write transient, ⌘V, restore after a delay.
     private func paste(_ text: String, settings: AppSettings) async {
         let pb = NSPasteboard.general
@@ -91,19 +98,13 @@ final class OutputService {
         return true
     }
 
-    static func pngData(_ data: Data, mediaType: String) -> Data? {
-        if mediaType == "image/png" { return data }
-        guard let rep = NSBitmapImageRep(data: data) else { return nil }
-        return rep.representation(using: .png, properties: [:])
-    }
-
-    static func saveToDownloads(_ png: Data) {
+    static func saveToDownloads(_ picture: ClipboardContent.Item) {
         guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return }
         let dir = downloads.appendingPathComponent("QuickTransform", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-        let url = dir.appendingPathComponent("Image \(formatter.string(from: Date())).png")
-        try? png.write(to: url)
+        let url = dir.appendingPathComponent("Image \(formatter.string(from: Date())).\(picture.type.preferredFilenameExtension ?? "png")")
+        try? picture.data.write(to: url)
     }
 }

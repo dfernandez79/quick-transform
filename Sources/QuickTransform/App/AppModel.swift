@@ -94,7 +94,7 @@ final class AppModel {
         store.startWatching()
         registerHotkeys()
         startPermissionPolling()
-        if !accessibilityGranted || !UserDefaults.standard.bool(forKey: "onboardingDone") {
+        if !UserDefaults.standard.bool(forKey: "onboardingDone") {
             windows.showOnboarding()
         }
         Task {
@@ -185,6 +185,7 @@ final class WindowManager {
     private var settingsWindow: NSWindow?
     private var logWindow: NSWindow?
     private var onboardingWindow: NSWindow?
+    private var onboardingState = OnboardingState()
     let logSelection = LogSelection()
 
     /// The floating list. Doesn't activate the app, so the selection survives.
@@ -226,16 +227,25 @@ final class WindowManager {
         present(logWindow)
     }
 
-    func showOnboarding() {
+    /// Starts at the first page, or at `page`. Without one, an open wizard stays where it is.
+    func showOnboarding(at page: OnboardingPage? = nil) {
         guard let model else { return }
-        if onboardingWindow == nil {
-            onboardingWindow = makeWindow(title: "Welcome to Quick Transform", size: NSSize(width: 560, height: 520),
-                                          view: OnboardingView(close: { [weak self] in self?.onboardingWindow?.close() }).environment(model))
+        if let window = onboardingWindow, window.isVisible || window.isMiniaturized {
+            if let page { onboardingState.page = page }
+        } else {
+            onboardingState = OnboardingState(page: page ?? .welcome)
+            let window = makeWindow(title: "Welcome to Quick Transform", size: OnboardingView.size,
+                                    view: OnboardingView(state: onboardingState, close: { [weak self] in self?.onboardingWindow?.close() })
+                                        .environment(model), underTitleBar: true)
+            window.styleMask.remove(.resizable)
+            window.isMovableByWindowBackground = true
+            onboardingWindow = window
         }
         present(onboardingWindow)
     }
 
-    private func makeWindow(title: String, size: NSSize, view: some View, hasToolbar: Bool = false) -> NSWindow {
+    private func makeWindow(title: String, size: NSSize, view: some View, hasToolbar: Bool = false,
+                            underTitleBar: Bool = false) -> NSWindow {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = title
@@ -245,6 +255,12 @@ final class WindowManager {
             window.styleMask.insert(.fullSizeContentView)
             window.toolbarStyle = .unified
             host.sceneBridgingOptions = [.toolbars]
+        }
+        if underTitleBar {
+            window.styleMask.insert(.fullSizeContentView)
+            window.titleVisibility = .hidden // VoiceOver and Mission Control still use the title
+            window.titlebarAppearsTransparent = true
+            host.safeAreaRegions = [] // or the title bar's height is added to the view's
         }
         window.contentViewController = host
         window.setContentSize(size)

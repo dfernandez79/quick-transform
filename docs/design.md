@@ -327,7 +327,7 @@ struct PromptAction: Codable {
 
 | Permission | Why | When it is requested |
 |---|---|---|
-| Accessibility | Read and write the selection over AX, post synthetic ⌘C/⌘V, use the event tap for the chooser | Onboarding. A blocking first-run screen calls `AXIsProcessTrustedWithOptions` and polls until access is granted. |
+| Accessibility | Read and write the selection over AX, post synthetic ⌘C/⌘V, use the event tap for the chooser | Onboarding. A page of the first-run wizard calls `AXIsProcessTrustedWithOptions` and polls until access is granted. It can be skipped; **Grant Accessibility Access…** in the menu opens it again. |
 | Input Monitoring | Possibly needed by the event tap (*to verify*) | Only if Phase 1 shows it is required |
 | Network (outgoing) | OpenRouter | Implicit (the app is not sandboxed) |
 

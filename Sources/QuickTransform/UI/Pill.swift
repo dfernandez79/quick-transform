@@ -25,6 +25,7 @@ final class PillModel {
     var onDismiss: () -> Void = {}
     var onLog: (UUID?) -> Void = { _ in }
     var onCopyLast: () -> Void = {}
+    var onResize: () -> Void = {}
 }
 
 /// The floating feedback capsule (design §3.3).
@@ -41,6 +42,11 @@ final class PillController {
         host = FirstMouseHostingView(rootView: PillView(model: model))
         host.sizingOptions = [.intrinsicContentSize]
         panel.contentView = host
+        // The seconds, "Copy result" and "Busy" change the size while it is shown.
+        model.onResize = { [weak self] in
+            guard let self, self.panel.isVisible else { return }
+            self.layout()
+        }
         host.onHover = { [weak self] inside in
             guard let self else { return }
             self.model.hovering = inside
@@ -132,11 +138,12 @@ struct PillView: View {
             .font(.system(size: 13, weight: .medium))
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(borderColor, lineWidth: pulse ? 2 : 0.5))
+            .background(.regularMaterial, in: shape)
+            .overlay(shape.strokeBorder(borderColor, lineWidth: pulse ? 2 : 0.5))
             .scaleEffect(pulse && !reduceMotion ? 1.06 : 1)
             .padding(6)
             .fixedSize()
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { _ in model.onResize() }
             .onChange(of: model.busyPulse) {
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { pulse = true }
                 Task { @MainActor in
@@ -146,6 +153,9 @@ struct PillView: View {
             }
             .accessibilityElement(children: .contain)
     }
+
+    /// A capsule for one line, a rounded box for more.
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 16) }
 
     private var borderColor: Color {
         if pulse { return .orange }
@@ -160,7 +170,7 @@ struct PillView: View {
         case .running(let name, let startedAt):
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("\(name)…")
+                MessageText("\(name)…", lines: 1)
                 TimelineView(.periodic(from: startedAt, by: 1)) { ctx in
                     Text("\(Int(ctx.date.timeIntervalSince(startedAt)))s")
                         .monospacedDigit()
@@ -182,13 +192,13 @@ struct PillView: View {
                     Image(nsImage: thumb).resizable().aspectRatio(contentMode: .fit).frame(height: 40).clipShape(RoundedRectangle(cornerRadius: 4))
                 }
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-                Text(message)
+                MessageText(message)
             }
             .accessibilityElement(children: .combine)
         case .notice(let message):
             HStack(spacing: 8) {
                 Image(systemName: "info.circle.fill").foregroundStyle(.blue)
-                Text(message)
+                MessageText(message)
                 if model.hovering, model.hasLastResult {
                     Button("Copy result", action: model.onCopyLast).buttonStyle(.link)
                 }
@@ -197,13 +207,49 @@ struct PillView: View {
         case .error(let message, let recordID):
             HStack(spacing: 10) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
-                Text(message).lineLimit(2).frame(maxWidth: 360, alignment: .leading)
+                MessageText(message)
                 Divider().frame(height: 14)
-                Button("Log") { model.onLog(recordID) }.buttonStyle(.link)
-                Button("Retry", action: model.onRetry).buttonStyle(.link)
-                Button("Dismiss", action: model.onDismiss).buttonStyle(.link)
+                Group {
+                    Button("Log") { model.onLog(recordID) }
+                    Button("Retry", action: model.onRetry)
+                    Button("Dismiss", action: model.onDismiss)
+                }
+                .buttonStyle(.link)
+                .fixedSize()
             }
             .accessibilityLabel("Error: \(message)")
         }
+    }
+}
+
+/// Wraps instead of making the pill wider. The tooltip has the whole message.
+private struct MessageText: View {
+    let message: String
+    let lines: Int
+
+    init(_ message: String, lines: Int = 4) {
+        self.message = message
+        self.lines = lines
+    }
+
+    var body: some View {
+        MaxWidthLayout(maxWidth: 360) {
+            Text(message).lineLimit(lines).multilineTextAlignment(.leading).help(message)
+        }
+    }
+}
+
+/// `.frame(maxWidth:)` inside `.fixedSize()` measures the text as one line but
+/// draws it wrapped, which cut off the pill. This measures it wrapped.
+private struct MaxWidthLayout: Layout {
+    let maxWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = min(proposal.width ?? maxWidth, maxWidth)
+        return subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }

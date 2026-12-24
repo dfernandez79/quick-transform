@@ -72,6 +72,8 @@ The pill is a small floating capsule, by default at the top-center of the screen
 | Notice | ⓘ · e.g. "Focus changed. Result copied to clipboard." | Fades out after about 4 s. Hovering keeps it visible. |
 | Error | ⚠ · short message · **Log** · **Retry** · **Dismiss** | Stays until the user dismisses it. Esc does not dismiss it, because the pill never takes focus. |
 
+Long messages wrap, up to four lines. The tooltip and the log have the whole message.
+
 The pill never activates Quick Transform, so it never steals focus or the selection from the target app.
 
 ### 3.4 Menu bar

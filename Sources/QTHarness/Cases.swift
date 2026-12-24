@@ -120,7 +120,7 @@ enum Cases {
             return r
         }
         annotate(&r, rec)
-        if let err = rec.errorMessage { r.detail = "run failed: \(err)"; return r }
+        if let err = rec.errorMessage { r.detail = "run failed: \(err)" + (rec.errorDetail.map { " (\($0))" } ?? ""); return r }
         Driver.pause(ms: 700) // pasteRestoreDelayMs is 300
         let clipboardOK = Driver.clipboard == sentinel
         let after = Driver.readAll()?.trimmingCharacters(in: .newlines)
@@ -190,7 +190,7 @@ enum Cases {
         fireSingle()
         guard let rec = watcher.newRecord(timeout: 15) else { r.detail = "no run record within 15 s"; return r }
         annotate(&r, rec)
-        if let err = rec.errorMessage { r.detail = "run failed: \(err)"; return r }
+        if let err = rec.errorMessage { r.detail = "run failed: \(err)" + (rec.errorDetail.map { " (\($0))" } ?? ""); return r }
         Driver.pause(ms: 1500)
         let clip = Driver.clipboard ?? ""
         let screenAfter = Driver.focused().flatMap { Driver.string($0, kAXValueAttribute) }

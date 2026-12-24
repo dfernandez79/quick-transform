@@ -193,6 +193,7 @@ This is the core risk, and the main reason the app exists. Every strategy below 
    2. **Wait for the physical modifiers to be released.** Poll `CGEventSource.flagsState(.combinedSessionState)` for up to about 500 ms. Otherwise the user's held `⌃⌥⇧` mixes into the synthetic `⌘C`. As a second safeguard, post `⌘C` with explicit flags (`.maskCommand` only) through a private `CGEventSource`.
    3. Post `⌘C`. Poll `changeCount` for a change, up to about 400 ms (configurable).
    4. Read the string, then **restore the original pasteboard contents**.
+   When AX says the selection is empty, ask again 150 ms later, then stop without ⌘C: with nothing selected, some editors copy the whole line. The exception is a field that AX says has no text at all. VS Code can report that for a file full of text and never correct it, so ⌘C is tried, and a copy that looks like one whole line is rejected.
 4. **Refuse secure fields.** If the focused element's role or subrole is `AXSecureTextField`, show an error pill and do nothing.
 
 A dictionary keyed by bundle id records per-app quirks: `preferCopy`, `preferPaste`, `copyTimeout`. A small built-in default list ships for apps known to misreport AX (filled in during the Phase 1 spike), and the user can add to it.

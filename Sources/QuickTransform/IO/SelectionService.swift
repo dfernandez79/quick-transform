@@ -83,6 +83,9 @@ final class SelectionService {
                 log.info("AX re-check found a selection in \(app, privacy: .public)")
                 return CapturedSelection(text: text, method: .accessibility)
             }
+            if target.axReportsEmptySelection, target.axReportsEmptyField {
+                return await copyDespiteEmptyField(&target, settings: settings)
+            }
             if target.axReportsEmptySelection, target.axSelectedText() != nil {
                 log.info("Skipped ⌘C: AX reported an empty selection twice in \(app, privacy: .public)")
                 lastSkippedCopy = true
@@ -94,6 +97,20 @@ final class SelectionService {
             return CapturedSelection(text: text, method: .copy)
         }
         return nil
+    }
+
+    /// An empty selection in an "empty" field proves nothing: seen in VS Code
+    /// with text selected. ⌘C knows better, unless it copied the whole line.
+    private func copyDespiteEmptyField(_ target: inout TargetSnapshot, settings: AppSettings) async -> CapturedSelection? {
+        let app = target.bundleID ?? "?"
+        guard let text = await copyRead.read(target, settings: settings), !LineCopy.looksLikeWholeLine(text) else {
+            log.info("AX reported an empty field in \(app, privacy: .public), and ⌘C found no selection")
+            return nil
+        }
+        log.info("AX reported an empty field in \(app, privacy: .public), but ⌘C found a selection")
+        // The range is wrong too. Don't compare it before pasting.
+        target.selectedRange = nil
+        return CapturedSelection(text: text, method: .copy)
     }
 
     /// Set when the last capture trusted an AX-empty selection without trying ⌘C.

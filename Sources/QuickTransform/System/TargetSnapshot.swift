@@ -77,6 +77,12 @@ struct TargetSnapshot {
         selectedRange.map { $0.length == 0 } ?? false
     }
 
+    /// True when AX says the focused field has no text at all. VS Code can say
+    /// this about a file full of text, and it doesn't correct itself.
+    var axReportsEmptyField: Bool {
+        element.flatMap { AX.string($0, kAXValueAttribute) }?.isEmpty ?? false
+    }
+
     func refreshedRange() -> CFRange? {
         element.flatMap { AX.range($0) }
     }

@@ -26,8 +26,9 @@ enum HarnessConfig {
                 output: .replace, timeout: .seconds(20))
     }
 
-    static func config(read: ReadMethod, write: WriteMethod) -> Config {
+    static func config(read: ReadMethod, write: WriteMethod, pasteRestoreDelayMs: Int? = nil) -> Config {
         var settings = AppSettings()
+        if let pasteRestoreDelayMs { settings.pasteRestoreDelayMs = pasteRestoreDelayMs }
         settings.defaultReadMethod = read
         settings.defaultWriteMethod = write
         return Config(commands: [
@@ -38,8 +39,8 @@ enum HarnessConfig {
         ], settings: settings)
     }
 
-    static func install(read: ReadMethod, write: WriteMethod) throws {
-        try ConfigFile.default.save(config(read: read, write: write))
+    static func install(read: ReadMethod, write: WriteMethod, pasteRestoreDelayMs: Int? = nil) throws {
+        try ConfigFile.default.save(config(read: read, write: write, pasteRestoreDelayMs: pasteRestoreDelayMs))
         // The app's watcher debounces for 150 ms and reloads.
         Driver.pause(ms: 1000)
     }
@@ -203,6 +204,76 @@ enum Cases {
             screenBefore == nil ? "content not readable over AX" : (untouched ? "content unchanged" : "CONTENT CHANGED"),
         ].joined(separator: "; ")
         r.status = (fellBack && copied && untouched) ? .pass : .fail
+        return r
+    }
+
+    // MARK: Cancel while pasting (TextEdit)
+
+    /// Presses the pill's ✕ after the paste, while the app waits to restore the
+    /// clipboard. That used to leave the app busy, so the next shortcut did nothing.
+    static func cancelWhilePasting(fixtures: Fixtures, textEdit: Target) -> CaseResult {
+        var r = CaseResult(target: "TextEdit", test: "✕ while pasting, then a new run", status: .setupFailed, detail: "")
+        // A long delay leaves time to find the button and press it.
+        do { try HarnessConfig.install(read: .auto, write: .paste, pasteRestoreDelayMs: 3000) } catch { r.detail = "config: \(error)"; return r }
+        if let why = textEdit.prepare(fixtures) { r.detail = why; return r }
+        let first: Baseline
+        switch setUpText() {
+        case .failure(let why): r.detail = why; return r
+        case .success(let b): first = b
+        }
+        let w = RunWatcher()
+        fireSingle()
+        // Over AX, because ⌘C would change the clipboard the app is about to restore.
+        let pasted = Driver.wait(10) {
+            Driver.focused().flatMap { Driver.string($0, kAXValueAttribute) }?.trimmingCharacters(in: .newlines) == expectedAfterReplace(first)
+        }
+        guard pasted else { r.detail = "the first run didn't replace the text"; return r }
+        guard let button = Driver.pillButtons().first(where: { $0.label == "Cancel Upper" })?.point else {
+            r.status = .fail
+            r.detail = "no \"Cancel Upper\" button in the pill, only \(Driver.pillButtons().map(\.label))"
+            return r
+        }
+        guard w.newRecord(timeout: 0) == nil else { r.detail = "the run ended before ✕ was clicked"; return r }
+        Driver.click(button)
+        let rec1 = w.newRecord(timeout: 8)
+        Driver.pause(ms: 3500) // past the restore delay, whatever ✕ did
+
+        let second: Baseline
+        switch setUpText() {
+        case .failure(let why): r.detail = why; return r
+        case .success(let b): second = b
+        }
+        let w2 = RunWatcher()
+        fireSingle()
+        let rec2 = w2.newRecord(timeout: 10)
+        Driver.pause(ms: 300)
+        let after = Driver.readAll()?.trimmingCharacters(in: .newlines)
+        annotate(&r, rec2)
+        let ok1 = rec1?.outcome == .replaced && rec1?.cancelled == false
+        let ok2 = rec2?.outcome == .replaced && after == expectedAfterReplace(second)
+        r.detail = [
+            ok1 ? "first run finished as replaced" : "first run: outcome \(rec1?.outcome?.rawValue ?? "nil"), cancelled \(rec1?.cancelled ?? false)",
+            ok2 ? "next shortcut works" : "NEXT SHORTCUT: \(rec2 == nil ? "no run" : "outcome \(rec2?.outcome?.rawValue ?? "nil")"), text \"\(after ?? "nil")\"",
+        ].joined(separator: "; ")
+        r.status = ok1 && ok2 ? .pass : .fail
+        return r
+    }
+
+    /// What VoiceOver reads for the buttons of an error.
+    static func errorButtonLabels(fixtures: Fixtures, textEdit: Target) -> CaseResult {
+        var r = CaseResult(target: "TextEdit", test: "labels of the error buttons", status: .setupFailed, detail: "")
+        do { try HarnessConfig.install(read: .auto, write: .paste) } catch { r.detail = "config: \(error)"; return r }
+        if let why = textEdit.prepare(fixtures) { r.detail = why; return r }
+        if case .failure(let why) = setUpText() { r.detail = why; return r }
+        Driver.press(.right) // nothing selected, which is an error
+        let w = RunWatcher()
+        fireSingle()
+        guard w.newRecord(timeout: 10)?.errorMessage != nil else { r.detail = "the run didn't fail"; return r }
+        Driver.pause(ms: 1000) // the pill grows
+        let buttons = Driver.pillButtons()
+        r.detail = "\(buttons.map(\.label))"
+        r.status = buttons.map(\.label) == ["Log", "Retry", "Dismiss"] ? .pass : .fail
+        if let last = buttons.last { Driver.click(last.point) } // Dismiss
         return r
     }
 

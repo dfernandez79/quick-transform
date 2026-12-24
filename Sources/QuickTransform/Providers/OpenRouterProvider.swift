@@ -4,12 +4,19 @@ import QuickTransformCore
 /// OpenRouter over URLSession (design §9.2). `URLSession.data(for:)` cancels
 /// the request when the surrounding task is cancelled.
 struct OpenRouterProvider: ModelProvider {
+    /// Doesn't cache: the model list has its own file, and answers aren't repeated.
+    static let defaultSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration)
+    }()
+
     let id: ProviderID = .openRouter
     /// Read at request time only (design §11).
     var apiKey: @Sendable () -> String?
     /// From the cached catalog; nil when unknown.
     var supportsReasoning: @Sendable (String) -> Bool?
-    var session: URLSession = .shared
+    var session: URLSession = Self.defaultSession
 
     func availability() async -> ProviderAvailability {
         apiKey() == nil ? .unavailable("Add an OpenRouter key in Settings") : .ready
@@ -52,7 +59,7 @@ struct OpenRouterProvider: ModelProvider {
 
     // MARK: Catalog and key
 
-    static func fetchCatalog(apiKey: String?, session: URLSession = .shared) async throws -> CachedCatalog {
+    static func fetchCatalog(apiKey: String?, session: URLSession = defaultSession) async throws -> CachedCatalog {
         async let text = fetchModels(OpenRouterAPI.modelsURL, apiKey: apiKey, session: session)
         async let images = fetchModels(OpenRouterAPI.imageModelsURL, apiKey: apiKey, session: session)
         let textModels = try await text
@@ -74,7 +81,7 @@ struct OpenRouterProvider: ModelProvider {
         return try OpenRouterCatalog.parse(data)
     }
 
-    static func verifyKey(_ key: String, session: URLSession = .shared) async throws -> OpenRouterKeyInfo {
+    static func verifyKey(_ key: String, session: URLSession = defaultSession) async throws -> OpenRouterKeyInfo {
         let (data, response) = try await session.data(for: OpenRouterAPI.getRequest(OpenRouterAPI.keyURL, apiKey: key))
         return try OpenRouterKeyInfo.parse(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data)
     }

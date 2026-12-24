@@ -20,11 +20,11 @@ final class RunCoordinator {
     @ObservationIgnored let runLog: RunLog
     @ObservationIgnored let selection = SelectionService()
     @ObservationIgnored let output = OutputService()
-    @ObservationIgnored let pill = PillController()
-    @ObservationIgnored let chooser = ChooserPanel()
+    // Created when first shown, because they load SwiftUI.
+    @ObservationIgnored private(set) lazy var pill = makePill()
+    @ObservationIgnored private(set) lazy var chooser = ChooserPanel()
     @ObservationIgnored let interceptor = KeyInterceptor()
     @ObservationIgnored var onOpenLog: (UUID?) -> Void = { _ in }
-    @ObservationIgnored var catalogSupportsReasoning: @Sendable (String) -> Bool? = { _ in nil }
 
     @ObservationIgnored private var machine = RunMachine()
     @ObservationIgnored private var chooserMachine: ChooserMachine?
@@ -46,6 +46,10 @@ final class RunCoordinator {
     init(store: ConfigStore, runLog: RunLog) {
         self.store = store
         self.runLog = runLog
+    }
+
+    private func makePill() -> PillController {
+        let pill = PillController()
         pill.position = { [weak store] in store?.settings.pillPosition ?? .topCenter }
         pill.caretRect = { [weak self] in self?.caret }
         pill.model.onCancel = { [weak self] in self?.cancel() }
@@ -53,6 +57,7 @@ final class RunCoordinator {
         pill.model.onRetry = { [weak self] in self?.retry() }
         pill.model.onLog = { [weak self] id in self?.onOpenLog(id) }
         pill.model.onCopyLast = { [weak self] in _ = self?.copyLastResult() }
+        return pill
     }
 
     // MARK: Entry points
@@ -76,14 +81,30 @@ final class RunCoordinator {
     }
 
     func cancel() {
+        // The result is being pasted, which can't be undone halfway. Changing the
+        // generation now would leave the machine busy for good.
+        guard machine.phase != .finishing else { return }
         if chooserMachine != nil { endChooser() }
         apply(machine.handle(.cancel))
         generation += 1
         finishRecord(cancelled: true)
+        releaseInputs()
     }
 
     func dismissError() {
         apply(machine.handle(.dismiss))
+        releaseInputs()
+    }
+
+    /// Forgets the text of a run that ended. After an error it is kept until the
+    /// error is dismissed, for Retry.
+    private func releaseInputs() {
+        guard machine.phase == .idle else { return }
+        captured = nil
+        clipboardAtTrigger = nil
+        droppedText = nil
+        target = nil
+        record = nil
     }
 
     func retry() {
@@ -243,6 +264,7 @@ final class RunCoordinator {
                 endChooser()
                 generation += 1
                 apply(machine.handle(.chooserCancelled))
+                releaseInputs()
             }
         }
         return out.disposition
@@ -283,7 +305,7 @@ final class RunCoordinator {
     }
 
     private func lastThumbnail() -> NSImage? {
-        if case .image(let data, _) = output.lastResult { return NSImage(data: data) }
+        if case .image(let data, _) = output.lastResult { return PillThumbnail.make(from: data) }
         return nil
     }
 
@@ -305,7 +327,7 @@ final class RunCoordinator {
         case .appleOnDevice:
             return AppleFMProvider()
         case .openRouter:
-            return OpenRouterProvider(apiKey: { Keychain.read() }, supportsReasoning: catalogSupportsReasoning)
+            return OpenRouterProvider(apiKey: { Keychain.read() }, supportsReasoning: ModelCatalog.supportsReasoning)
         }
     }
 
@@ -367,6 +389,7 @@ final class RunCoordinator {
                 self.record?.outcome = delivery.outcome
                 self.finishRecord()
                 self.apply(self.machine.handle(.outputDone(delivery.outcome)))
+                self.releaseInputs()
             } catch is CancellationError {
                 // cancel() already moved the machine to idle.
             } catch {

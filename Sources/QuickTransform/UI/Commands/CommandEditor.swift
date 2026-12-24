@@ -363,6 +363,7 @@ struct ModelPicker: View {
         .frame(width: 380, height: 420)
         // The form row that opens this popover aligns its fields to the right.
         .multilineTextAlignment(.leading)
+        .onAppear { model.catalog.load() }
         .task { await model.catalog.refreshIfStale() }
     }
 }

@@ -88,6 +88,7 @@ struct ProvidersPage: View {
                 }
             }
         }
+        .onAppear { model.catalog.load() }
     }
 
     private func verify() {

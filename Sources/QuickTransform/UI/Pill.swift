@@ -33,6 +33,30 @@ final class PillModel {
     var onResize: () -> Void = {}
 }
 
+enum PillThumbnail {
+    static let height: CGFloat = 40
+
+    /// Decodes the image at the size it is shown, not at full size: a 2048 × 2048
+    /// image takes 16 MB.
+    static func make(from data: Data) -> NSImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = info[kCGImagePropertyPixelWidth] as? CGFloat,
+              let pixelHeight = info[kCGImagePropertyPixelHeight] as? CGFloat, width > 0, pixelHeight > 0 else { return nil }
+        let scale: CGFloat = 2
+        // The limit applies to the longer side.
+        let maxPixels = height * scale * max(1, width / pixelHeight)
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixels,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale))
+    }
+}
+
 /// The floating feedback capsule (design §3.3).
 @MainActor
 final class PillController {
@@ -111,6 +135,8 @@ final class PillController {
         glowTask?.cancel()
         endMorph()
         model.state = .hidden
+        model.thumbnail = nil
+        measuringModel.thumbnail = nil
         model.hovering = false // a hidden panel gets no mouseExited
         panel.orderOut(nil)
     }
@@ -341,7 +367,8 @@ struct PillView: View {
                     .font(.system(size: 15))
                     .frame(width: 16, height: 16)
                     .accessibilityHidden(true)
-                MessageText("\(name)…", lines: 1)
+                // Not on the stack: it would replace the label of the button too.
+                MessageText("\(name)…", lines: 1).accessibilityLabel("Running \(name)")
                 TimelineView(.periodic(from: startedAt, by: 1)) { ctx in
                     Text("\(Int(ctx.date.timeIntervalSince(startedAt)))s")
                         .monospacedDigit()
@@ -356,11 +383,10 @@ struct PillView: View {
                     .help("Cancel")
                     .accessibilityLabel("Cancel \(name)")
             }
-            .accessibilityLabel("Running \(name)")
         case .success(let message):
             HStack(spacing: 8) {
                 if let thumb = model.thumbnail {
-                    Image(nsImage: thumb).resizable().aspectRatio(contentMode: .fit).frame(height: 40).clipShape(RoundedRectangle(cornerRadius: 4))
+                    Image(nsImage: thumb).resizable().aspectRatio(contentMode: .fit).frame(height: PillThumbnail.height).clipShape(RoundedRectangle(cornerRadius: 4))
                 }
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 MessageText(message)
@@ -379,7 +405,8 @@ struct PillView: View {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(isDark ? .yellow : .red) // yellow is lost on light red
-                MessageText(message)
+                    .accessibilityHidden(true)
+                MessageText(message).accessibilityLabel("Error: \(message)")
                 Group {
                     Button("Log") { model.onLog(recordID) }
                     Button("Retry", action: model.onRetry)
@@ -388,7 +415,6 @@ struct PillView: View {
                 .buttonStyle(PillButtonStyle())
                 .fixedSize()
             }
-            .accessibilityLabel("Error: \(message)")
         }
     }
 }

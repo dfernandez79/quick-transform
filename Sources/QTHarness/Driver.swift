@@ -252,6 +252,39 @@ enum Driver {
         find(in: app) { string($0, "AXDOMIdentifier") == domID }
     }
 
+    static func element(at p: CGPoint) -> AXUIElement? {
+        var el: AXUIElement?
+        return AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(p.x), Float(p.y), &el) == .success ? el : nil
+    }
+
+    /// Quick Transform's feedback pill, in top-left coordinates: its window at the
+    /// status bar level that is below the menu bar, where the icon is.
+    static func pillFrame() -> CGRect? {
+        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "app.quicktransform").first?.processIdentifier,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
+        return list.lazy.compactMap { info -> CGRect? in
+            guard info[kCGWindowOwnerPID as String] as? pid_t == pid,
+                  info[kCGWindowLayer as String] as? Int == Int(CGWindowLevelForKey(.statusWindow)),
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds), frame.minY > 5 else { return nil }
+            return frame
+        }.first
+    }
+
+    /// The buttons of the pill, from left to right. The pill isn't in the app's AX
+    /// tree, but hit tests find what is in it.
+    static func pillButtons() -> [(label: String, point: CGPoint)] {
+        guard let pill = pillFrame() else { return [] }
+        var found: [(label: String, first: CGFloat, last: CGFloat, element: AXUIElement)] = []
+        for x in stride(from: pill.minX + 8, to: pill.maxX - 8, by: 4) {
+            guard let el = element(at: CGPoint(x: x, y: pill.midY)), string(el, kAXRoleAttribute) == kAXButtonRole else { continue }
+            if let i = found.indices.last, CFEqual(found[i].element, el) { found[i].last = x; continue }
+            let label = [kAXDescriptionAttribute, kAXTitleAttribute].lazy.compactMap { string(el, $0) }.first { !$0.isEmpty }
+            found.append((label ?? "", x, x, el))
+        }
+        return found.map { ($0.label, CGPoint(x: ($0.first + $0.last) / 2, y: pill.midY)) }
+    }
+
     /// Center of an element in global top-left coordinates (what CGEvent uses).
     static func center(_ el: AXUIElement) -> CGPoint? {
         guard let pv = attr(el, kAXPositionAttribute), let sv = attr(el, kAXSizeAttribute) else { return nil }

@@ -1,98 +1,35 @@
 import AppKit
-import QuickTransformCore
-import SwiftUI
 
+/// AppKit's life cycle instead of a SwiftUI `App`: SwiftUI alone takes several
+/// megabytes, and the app is idle in the menu bar almost all the time. SwiftUI
+/// loads when the pill, the chooser or a window is first shown.
 @main
-struct QuickTransformApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+@MainActor
+enum QuickTransformApp {
+    private static let delegate = AppDelegate()
 
-    var body: some Scene {
-        MenuBarExtra {
-            MenuBarContent().environment(delegate.model)
-        } label: {
-            MenuBarIcon().environment(delegate.model)
-        }
-        .menuBarExtraStyle(.menu)
+    static func main() {
+        let app = NSApplication.shared
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        app.run()
     }
 }
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let model = AppModel()
+    private var statusMenu: StatusMenu?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory)
+        NSApp.mainMenu = MainMenu.make(model: model)
+        statusMenu = StatusMenu(model: model)
         model.start()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         model.store.saveNow()
     }
-}
 
-struct MenuBarIcon: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if model.coordinator.isRunning {
-            Image(systemName: "ellipsis.circle.fill")
-                .accessibilityLabel("Quick Transform, running")
-        } else if model.local.shortcutsPaused {
-            Image(systemName: "pause.circle")
-                .accessibilityLabel("Quick Transform, paused")
-        } else {
-            Image(systemName: "wand.and.sparkles")
-                .accessibilityLabel("Quick Transform")
-        }
-    }
-}
-
-struct MenuBarContent: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        if !model.accessibilityGranted {
-            Button("Grant Accessibility Access…") { model.windows.showOnboarding(at: .accessibility) }
-            Divider()
-        }
-        if model.coordinator.isRunning {
-            Button("Cancel Current Run") { model.coordinator.cancel() }
-            Divider()
-        }
-        Button("Show Commands") { model.windows.showCommands() }
-        Button("Edit Commands…") { model.windows.showEditCommands() }
-        Button("Settings…") { model.windows.showSettings() }
-            .keyboardShortcut(",")
-        Divider()
-        Button("Copy Last Result") { model.coordinator.copyLastResult() }
-            .disabled(!model.coordinator.hasLastResult)
-        Button("Recent Runs…") { model.openLog(selecting: model.runLog.records.last?.id) }
-        Toggle("Pause Shortcuts", isOn: Binding(
-            get: { model.local.shortcutsPaused },
-            set: { model.setPaused($0) }))
-        Menu("Debug") {
-            // This Mac only: never written to config.json.
-            Picker("Read method", selection: Binding(
-                get: { model.local.debugReadMethod }, set: { model.local.debugReadMethod = $0 })) {
-                Text("From config.json").tag(ReadMethod?.none)
-                Text("AX, then ⌘C").tag(ReadMethod?.some(.auto))
-                Text("Always ⌘C").tag(ReadMethod?.some(.copy))
-            }
-            Picker("Write method", selection: Binding(
-                get: { model.local.debugWriteMethod }, set: { model.local.debugWriteMethod = $0 })) {
-                Text("From config.json").tag(WriteMethod?.none)
-                Text("Paste (⌘V)").tag(WriteMethod?.some(.paste))
-                Text("AX write").tag(WriteMethod?.some(.axWrite))
-            }
-            Toggle("Fake provider (2 s, uppercase)", isOn: Binding(
-                get: { model.coordinator.debugFakeProvider }, set: { model.coordinator.debugFakeProvider = $0 }))
-            Toggle("Force provider error", isOn: Binding(
-                get: { model.coordinator.debugForceError }, set: { model.coordinator.debugForceError = $0 }))
-            Divider()
-            Button("Show Welcome Window…") { model.windows.showOnboarding() }
-        }
-        Divider()
-        Button("Quit Quick Transform") { NSApp.terminate(nil) }
-            .keyboardShortcut("q")
-    }
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
 }

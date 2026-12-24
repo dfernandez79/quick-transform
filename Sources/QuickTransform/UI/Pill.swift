@@ -367,7 +367,8 @@ struct PillView: View {
                     .font(.system(size: 15))
                     .frame(width: 16, height: 16)
                     .accessibilityHidden(true)
-                MessageText("\(name)…", lines: 1)
+                // Not on the stack: it would replace the label of the button too.
+                MessageText("\(name)…", lines: 1).accessibilityLabel("Running \(name)")
                 TimelineView(.periodic(from: startedAt, by: 1)) { ctx in
                     Text("\(Int(ctx.date.timeIntervalSince(startedAt)))s")
                         .monospacedDigit()
@@ -382,7 +383,6 @@ struct PillView: View {
                     .help("Cancel")
                     .accessibilityLabel("Cancel \(name)")
             }
-            .accessibilityLabel("Running \(name)")
         case .success(let message):
             HStack(spacing: 8) {
                 if let thumb = model.thumbnail {
@@ -405,7 +405,8 @@ struct PillView: View {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(isDark ? .yellow : .red) // yellow is lost on light red
-                MessageText(message)
+                    .accessibilityHidden(true)
+                MessageText(message).accessibilityLabel("Error: \(message)")
                 Group {
                     Button("Log") { model.onLog(recordID) }
                     Button("Retry", action: model.onRetry)
@@ -414,7 +415,6 @@ struct PillView: View {
                 .buttonStyle(PillButtonStyle())
                 .fixedSize()
             }
-            .accessibilityLabel("Error: \(message)")
         }
     }
 }

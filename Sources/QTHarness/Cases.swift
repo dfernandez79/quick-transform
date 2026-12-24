@@ -228,14 +228,9 @@ enum Cases {
             Driver.focused().flatMap { Driver.string($0, kAXValueAttribute) }?.trimmingCharacters(in: .newlines) == expectedAfterReplace(first)
         }
         guard pasted else { r.detail = "the first run didn't replace the text"; return r }
-        // The pill isn't in the app's AX tree, but a hit test finds its button.
-        guard let pill = Driver.pillFrame() else { r.detail = "the pill is not on screen"; return r }
-        let button = CGPoint(x: pill.maxX - 28, y: pill.midY)
-        // The ✕ reports the label of the whole pill ("Running Upper"), so check the role.
-        let hit = Driver.element(at: button)
-        let role = hit.flatMap { Driver.string($0, kAXRoleAttribute) } ?? "nothing"
-        guard role == kAXButtonRole else {
-            r.detail = "no ✕ at \(button) in the pill \(pill): \(role) \(hit.flatMap { Driver.string($0, kAXDescriptionAttribute) } ?? "")"
+        guard let button = Driver.pillButtons().first(where: { $0.label == "Cancel Upper" })?.point else {
+            r.status = .fail
+            r.detail = "no \"Cancel Upper\" button in the pill, only \(Driver.pillButtons().map(\.label))"
             return r
         }
         guard w.newRecord(timeout: 0) == nil else { r.detail = "the run ended before ✕ was clicked"; return r }
@@ -261,6 +256,24 @@ enum Cases {
             ok2 ? "next shortcut works" : "NEXT SHORTCUT: \(rec2 == nil ? "no run" : "outcome \(rec2?.outcome?.rawValue ?? "nil")"), text \"\(after ?? "nil")\"",
         ].joined(separator: "; ")
         r.status = ok1 && ok2 ? .pass : .fail
+        return r
+    }
+
+    /// What VoiceOver reads for the buttons of an error.
+    static func errorButtonLabels(fixtures: Fixtures, textEdit: Target) -> CaseResult {
+        var r = CaseResult(target: "TextEdit", test: "labels of the error buttons", status: .setupFailed, detail: "")
+        do { try HarnessConfig.install(read: .auto, write: .paste) } catch { r.detail = "config: \(error)"; return r }
+        if let why = textEdit.prepare(fixtures) { r.detail = why; return r }
+        if case .failure(let why) = setUpText() { r.detail = why; return r }
+        Driver.press(.right) // nothing selected, which is an error
+        let w = RunWatcher()
+        fireSingle()
+        guard w.newRecord(timeout: 10)?.errorMessage != nil else { r.detail = "the run didn't fail"; return r }
+        Driver.pause(ms: 1000) // the pill grows
+        let buttons = Driver.pillButtons()
+        r.detail = "\(buttons.map(\.label))"
+        r.status = buttons.map(\.label) == ["Log", "Retry", "Dismiss"] ? .pass : .fail
+        if let last = buttons.last { Driver.click(last.point) } // Dismiss
         return r
     }
 

@@ -106,6 +106,7 @@ if only == nil || only!.contains("cancel") {
     _ = textEdit.prepare(fixtures) // warm-up, as above
     Driver.pause(ms: 3000)
     record(Cases.cancelWhilePasting(fixtures: fixtures, textEdit: textEdit))
+    record(Cases.errorButtonLabels(fixtures: fixtures, textEdit: textEdit))
     Driver.quit("com.apple.TextEdit")
 }
 

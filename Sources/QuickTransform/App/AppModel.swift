@@ -107,7 +107,10 @@ final class AppModel {
 
     /// `--fake-provider` or `--fake-provider=<ms>`: use the uppercase fake
     /// provider, for the test harness (Tools/QTHarness) and demos.
+    /// `--show=commands` and `--show=edit` open those windows at launch.
     private func applyLaunchArguments(_ args: [String]) {
+        if args.contains("--show=commands") { windows.showCommands() }
+        if args.contains("--show=edit") { windows.showEditCommands() }
         for arg in args where arg.hasPrefix("--fake-provider") {
             coordinator.debugFakeProvider = true
             if let eq = arg.firstIndex(of: "="), let ms = Int(arg[arg.index(after: eq)...]) {
@@ -177,15 +180,38 @@ final class AppModel {
 @MainActor
 final class WindowManager {
     weak var model: AppModel?
+    private var commandsPanel: CommandsPanelController?
+    private var editCommandsWindow: NSWindow?
     private var settingsWindow: NSWindow?
     private var logWindow: NSWindow?
     private var onboardingWindow: NSWindow?
     let logSelection = LogSelection()
 
+    /// The floating list. Doesn't activate the app, so the selection survives.
+    func showCommands() {
+        guard let model else { return }
+        let panel = commandsPanel ?? CommandsPanelController(model: model)
+        commandsPanel = panel
+        panel.show()
+    }
+
+    func showEditCommands() {
+        guard let model else { return }
+        if editCommandsWindow == nil {
+            editCommandsWindow = makeWindow(title: "Edit Commands", size: NSSize(width: 880, height: 620),
+                                            view: EditCommandsView().environment(model), hasToolbar: true)
+            // Its title is the command's name. VoiceOver and Mission Control still use this one.
+            editCommandsWindow?.titleVisibility = .hidden
+            editCommandsWindow?.titlebarAppearsTransparent = true
+            editCommandsWindow?.titlebarSeparatorStyle = .none
+        }
+        present(editCommandsWindow)
+    }
+
     func showSettings() {
         guard let model else { return }
         if settingsWindow == nil {
-            settingsWindow = makeWindow(title: "Quick Transform Settings", size: NSSize(width: 880, height: 600),
+            settingsWindow = makeWindow(title: "Quick Transform Settings", size: NSSize(width: 680, height: 560),
                                         view: SettingsView().environment(model))
         }
         present(settingsWindow)
@@ -210,20 +236,34 @@ final class WindowManager {
         present(onboardingWindow)
     }
 
-    private func makeWindow(title: String, size: NSSize, view: some View) -> NSWindow {
+    private func makeWindow(title: String, size: NSSize, view: some View, hasToolbar: Bool = false) -> NSWindow {
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = title
-        window.contentViewController = NSHostingController(rootView: view)
+        let host = NSHostingController(rootView: view)
+        if hasToolbar {
+            // The sidebar runs up to the title bar, and SwiftUI's toolbar becomes the window's.
+            window.styleMask.insert(.fullSizeContentView)
+            window.toolbarStyle = .unified
+            host.sceneBridgingOptions = [.toolbars]
+        }
+        window.contentViewController = host
         window.setContentSize(size)
         window.isReleasedWhenClosed = false
         window.center()
         return window
     }
 
+    /// Always ends up in front. macOS may refuse to activate a menu bar app, and
+    /// then makeKeyAndOrderFront leaves the window behind the active app's.
     private func present(_ window: NSWindow?) {
+        guard let window else { return }
+        // Come to the user's Space instead of staying on the one it was opened in.
+        window.collectionBehavior.insert(.moveToActiveSpace)
+        if window.isMiniaturized { window.deminiaturize(nil) }
         NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
+        window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
     }
 }
 

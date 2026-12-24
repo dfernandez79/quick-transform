@@ -35,6 +35,8 @@ final class RunCoordinator {
     @ObservationIgnored private var captured: CapturedSelection?
     @ObservationIgnored private var clipboardAtTrigger: String?
     @ObservationIgnored private var record: RunRecord?
+    /// Text dropped on a command, which replaces reading the selection.
+    @ObservationIgnored private var droppedText: String?
     @ObservationIgnored private var pendingNotice: String?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var captureTask: Task<Void, Never>?
@@ -62,9 +64,15 @@ final class RunCoordinator {
         start(commands)
     }
 
-    /// Menu bar "Commands" submenu: run one command on the current selection.
+    /// Commands panel: run one command on the current selection.
     func run(_ command: Command) {
         start([command])
+    }
+
+    /// Commands panel: run one command on text dropped onto it.
+    func run(_ command: Command, droppedText: String) {
+        guard !droppedText.isEmpty else { return }
+        start([command], droppedText: droppedText)
     }
 
     func cancel() {
@@ -94,7 +102,7 @@ final class RunCoordinator {
 
     // MARK: Start and capture
 
-    private func start(_ commands: [Command]) {
+    private func start(_ commands: [Command], droppedText: String? = nil) {
         let effects = machine.handle(.shortcut(groupSize: commands.count))
         guard effects.contains(.captureSelection) else {
             apply(effects)
@@ -106,6 +114,7 @@ final class RunCoordinator {
         captured = nil
         record = nil
         pendingNotice = nil
+        self.droppedText = droppedText
         pill.hide()
         target = TargetSnapshot.capture()
         caret = target?.caretRect()
@@ -146,6 +155,13 @@ final class RunCoordinator {
         let settings = store.settings
         captureTask = Task { [weak self] in
             guard let self else { return }
+            if let dropped = self.droppedText {
+                // Replace only when the drop is exactly the frontmost app's selection.
+                // Otherwise there is no known place to write, so the result is copied.
+                if self.target?.axSelectedText() != dropped { self.target = nil }
+                self.captureFinished(gen, .success(CapturedSelection(text: dropped, method: .drop)))
+                return
+            }
             guard var target = self.target else {
                 self.captureFinished(gen, .failure(CaptureError.noTarget))
                 return
@@ -325,9 +341,9 @@ final class RunCoordinator {
                 guard case .prompt(let action) = command.action else {
                     throw ProviderError.unsupported("Shell commands are not supported in this version")
                 }
-                let values = ContextCollector.values(selection: input, options: action.context,
+                let values = ContextCollector.values(selection: input, prompt: action.prompt,
                                                      target: self.target, clipboard: self.clipboardAtTrigger)
-                let request = ModelRequest(action: action, renderedPrompt: TemplateRenderer.render(action.template, values: values))
+                let request = ModelRequest(action: action, renderedPrompt: TemplateRenderer.render(action.prompt, values: values))
                 let provider = self.providerFor(action.provider)
                 var result = try await withTimeout(command.timeout) { try await provider.run(request) }
                 guard gen == self.generation, !Task.isCancelled else { return }
@@ -345,7 +361,8 @@ final class RunCoordinator {
                 let delivery = await self.output.deliver(result, command: command, target: self.target, settings: settings)
                 guard gen == self.generation else { return }
                 self.hasLastResult = true
-                self.pendingNotice = delivery.notice
+                self.pendingNotice = self.droppedText != nil && self.target == nil && delivery.outcome == .copiedFallback
+                    ? "Can't replace dropped text here. Result copied to clipboard." : delivery.notice
                 self.record?.outputMethod = delivery.method
                 self.record?.outcome = delivery.outcome
                 self.finishRecord()
@@ -371,26 +388,5 @@ final class RunCoordinator {
         rec.finishedAt = Date()
         record = rec
         runLog.upsert(rec)
-    }
-
-    // MARK: Settings "Test" button
-
-    /// Runs a command on sample text without touching any app or the clipboard.
-    func test(_ command: Command, sample: String) async throws -> ModelResult {
-        guard case .prompt(let action) = command.action else {
-            throw ProviderError.unsupported("Shell commands are not supported in this version")
-        }
-        let values = TemplateValues(selection: sample, app: action.context.appName ? "TextEdit" : nil,
-                                    windowTitle: action.context.windowTitle ? "Untitled" : nil,
-                                    url: action.context.url ? "https://example.com" : nil,
-                                    clipboard: action.context.clipboard ? NSPasteboard.general.string(forType: .string) : nil,
-                                    date: action.context.dateTime ? Date().formatted(date: .complete, time: .shortened) : nil)
-        let request = ModelRequest(action: action, renderedPrompt: TemplateRenderer.render(action.template, values: values))
-        let provider = providerFor(action.provider)
-        let result = try await withTimeout(command.timeout) { try await provider.run(request) }
-        if case .text(let text) = result {
-            return .text(PostProcessor.apply(action.postProcess, to: text, originalSelection: sample))
-        }
-        return result
     }
 }

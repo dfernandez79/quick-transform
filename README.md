@@ -37,18 +37,20 @@ The config file is plain JSON, and the app reloads it when it changes on disk. A
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "commands": [
     {
       "name": "Shout",
       "shortcut": { "keyCode": 42, "modifiers": ["control", "option", "shift", "command"], "key": "\\" },
-      "action": { "type": "prompt", "provider": "appleOnDevice", "template": "Rewrite in capitals:\n\n{{selection}}" }
+      "action": { "type": "prompt", "provider": "appleOnDevice", "prompt": "Rewrite in capitals:\n\n{{selection}}" }
     }
   ]
 }
 ```
 
-- **Placeholders:** `{{selection}}`, `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{before}}`, `{{after}}`, `{{date}}`. Each context placeholder needs its option turned on under `"context"`.
+- **Placeholders:** `{{selection}}`, `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{date}}`, and `{{before:10}}` and `{{after:10}}` for that many lines around the selection. Only what the prompt has a placeholder for is sent.
+- **Optional:** `"temperature"` and `"maxOutputTokens"` can be set on the action. They are not in the app.
+- **Version 1 files** (`"instructions"`, `"template"`, `"context"`) are still read, and are rewritten as version 2 on the next edit.
 - **Secrets:** API keys are kept in the Keychain, never in this file.
 
 ## Sharing the config (dotfiles)

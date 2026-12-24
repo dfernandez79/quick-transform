@@ -155,7 +155,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
 // MARK: - Config file
 
 public struct Config: Codable, Sendable, Equatable {
-    public static let currentVersion = 1
+    public static let currentVersion = 2
 
     public var version: Int
     public var commands: [Command]
@@ -199,6 +199,52 @@ public enum CommandGroups {
         return result
     }
 
+    /// Commands under one shortcut, or under none, as the lists show them.
+    public struct Section: Identifiable, Equatable, Sendable {
+        public var combo: KeyCombo?
+        public var commands: [Command]
+        public var id: KeyCombo? { combo }
+
+        /// The digit that picks a command in the chooser. Nil when the shortcut
+        /// runs it directly, when it is disabled or has no shortcut, and past 9.
+        public func digit(for id: UUID) -> Int? {
+            let active = commands.filter(\.enabled)
+            guard combo != nil, active.count > 1,
+                  let index = active.firstIndex(where: { $0.id == id }), index < 9 else { return nil }
+            return index + 1
+        }
+    }
+
+    /// Every command, grouped by shortcut in the order the shortcuts first
+    /// appear. Commands without a shortcut come last.
+    public static func sections(_ commands: [Command]) -> [Section] {
+        var combos: [KeyCombo] = []
+        for case let combo? in commands.map(\.shortcut) where !combos.contains(combo) { combos.append(combo) }
+        let keys: [KeyCombo?] = combos + [nil]
+        return keys.compactMap { key in
+            let members = members(of: key, in: commands)
+            return members.isEmpty ? nil : Section(combo: key, commands: members)
+        }
+    }
+
+    /// Moves a command into a group, before another command or to the end. It
+    /// takes the group's shortcut, and its place sets its digit.
+    public static func move(_ id: UUID, to combo: KeyCombo?, before: UUID?, in commands: inout [Command]) {
+        guard id != before, let index = commands.firstIndex(where: { $0.id == id }) else { return }
+        if commands[index].shortcut != combo { commands[index].shortcut = combo }
+        var ids = members(of: combo, in: commands).map(\.id).filter { $0 != id }
+        ids.insert(id, at: before.flatMap { ids.firstIndex(of: $0) } ?? ids.count)
+        for (order, member) in ids.enumerated() {
+            if let i = commands.firstIndex(where: { $0.id == member }) { commands[i].order = order }
+        }
+    }
+
+    private static func members(of combo: KeyCombo?, in commands: [Command]) -> [Command] {
+        commands.enumerated().filter { $0.element.shortcut == combo }
+            .sorted { ($0.element.order, $0.offset) < ($1.element.order, $1.offset) }
+            .map(\.element)
+    }
+
     /// Rewrites `order` so the commands in each group are numbered 0…n-1 in
     /// the given sequence. Used after a drag-to-reorder.
     public static func renumber(_ commands: inout [Command]) {
@@ -240,8 +286,10 @@ public struct ConfigCodec: Sendable {
         self.migrations = migrations
     }
 
-    /// v1 is the first released format, so there is nothing to migrate yet.
-    public static let builtInMigrations: [Int: Migration] = [:]
+    /// v2 joined `instructions` and `template` into `prompt`. PromptAction reads
+    /// the old fields itself, so files without a `version` work too. The new
+    /// number stops an older app from reading v2 and ignoring the prompt.
+    public static let builtInMigrations: [Int: Migration] = [1: { _ in }]
 
     public static let standard = ConfigCodec()
 

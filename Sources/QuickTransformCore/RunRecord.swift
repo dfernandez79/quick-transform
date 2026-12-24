@@ -5,6 +5,7 @@ public enum CaptureMethod: String, Codable, Sendable {
     case copy
     case clipboard      // empty-selection policy: useClipboard
     case selectAllCopy  // empty-selection policy: selectAll
+    case drop           // text dragged onto a command
     case retry          // re-run with previously captured input
     case test           // Settings "Test" button
 }

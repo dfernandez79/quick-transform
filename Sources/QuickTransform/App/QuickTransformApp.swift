@@ -51,7 +51,6 @@ struct MenuBarContent: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let commands = model.store.commands.filter(\.enabled)
         if !model.accessibilityGranted {
             Button("Grant Accessibility Access…") { model.windows.showOnboarding() }
             Divider()
@@ -60,20 +59,14 @@ struct MenuBarContent: View {
             Button("Cancel Current Run") { model.coordinator.cancel() }
             Divider()
         }
-        Menu("Commands") {
-            if commands.isEmpty { Text("No commands") }
-            ForEach(commands) { command in
-                Button(command.name + (command.shortcut.map { "   " + $0.displayString } ?? "")) {
-                    model.coordinator.run(command)
-                }
-            }
-        }
+        Button("Show Commands") { model.windows.showCommands() }
+        Button("Edit Commands…") { model.windows.showEditCommands() }
+        Button("Settings…") { model.windows.showSettings() }
+            .keyboardShortcut(",")
+        Divider()
         Button("Copy Last Result") { model.coordinator.copyLastResult() }
             .disabled(!model.coordinator.hasLastResult)
         Button("Recent Runs…") { model.openLog(selecting: model.runLog.records.last?.id) }
-        Divider()
-        Button("Settings…") { model.windows.showSettings() }
-            .keyboardShortcut(",")
         Toggle("Pause Shortcuts", isOn: Binding(
             get: { model.local.shortcutsPaused },
             set: { model.setPaused($0) }))

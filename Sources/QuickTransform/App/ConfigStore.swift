@@ -55,6 +55,53 @@ final class ConfigStore {
         }
     }
 
+    /// Drag in Edit Commands. It can change a global shortcut, so it can be undone.
+    func moveCommand(_ id: UUID, to combo: KeyCombo?, before: UUID?, undoManager: UndoManager?) {
+        let old = placements
+        update { CommandGroups.move(id, to: combo, before: before, in: &$0.commands) }
+        registerPlacementUndo(old, undoManager)
+    }
+
+    func deleteCommand(_ id: UUID, undoManager: UndoManager?) {
+        guard let index = commands.firstIndex(where: { $0.id == id }) else { return }
+        let command = commands[index]
+        update { $0.commands.remove(at: index) }
+        undoManager?.registerUndo(withTarget: self) { store in
+            MainActor.assumeIsolated {
+                store.update { $0.commands.insert(command, at: min(index, $0.commands.count)) }
+            }
+        }
+        undoManager?.setActionName("Delete Command")
+    }
+
+    private struct Placement: Equatable {
+        var shortcut: KeyCombo?
+        var order: Int
+    }
+
+    private var placements: [UUID: Placement] {
+        Dictionary(commands.map { ($0.id, Placement(shortcut: $0.shortcut, order: $0.order)) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Restores shortcuts and order only, so other edits made since are kept.
+    private func registerPlacementUndo(_ old: [UUID: Placement], _ undoManager: UndoManager?) {
+        guard let undoManager, placements != old else { return }
+        undoManager.registerUndo(withTarget: self) { [weak undoManager] store in
+            MainActor.assumeIsolated {
+                let current = store.placements
+                store.update { config in
+                    for i in config.commands.indices {
+                        guard let placement = old[config.commands[i].id] else { continue }
+                        config.commands[i].shortcut = placement.shortcut
+                        config.commands[i].order = placement.order
+                    }
+                }
+                store.registerPlacementUndo(current, undoManager) // redo
+            }
+        }
+        undoManager.setActionName("Move Command")
+    }
+
     private func scheduleSave() {
         saveTask?.cancel()
         saveTask = Task { [weak self] in

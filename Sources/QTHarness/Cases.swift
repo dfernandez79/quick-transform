@@ -22,7 +22,7 @@ enum HarnessConfig {
 
     static func command(_ name: String, _ combo: KeyCombo, order: Int) -> Command {
         Command(name: name, shortcut: combo, order: order,
-                action: .prompt(PromptAction(provider: .appleOnDevice, template: "{{selection}}")),
+                action: .prompt(PromptAction(provider: .appleOnDevice, prompt: "{{selection}}")),
                 output: .replace, timeout: .seconds(20))
     }
 

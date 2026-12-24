@@ -19,7 +19,7 @@ struct TemplateTests {
         #expect(out == "x / x")
     }
 
-    @Test func contextValuesAndDisabledContextRenderEmpty() {
+    @Test func missingContextRendersEmpty() {
         let values = TemplateValues(selection: "s", app: "Safari", url: "https://a.b")
         let out = TemplateRenderer.render("{{app}}|{{url}}|{{window_title}}|{{selection}}", values: values)
         #expect(out == "Safari|https://a.b||s")
@@ -34,6 +34,48 @@ struct TemplateTests {
         let t = "{{selection}} {{lang}} {{lang}} {{date}}"
         #expect(TemplateRenderer.unknownPlaceholders(in: t) == ["lang"])
         #expect(TemplateRenderer.render(t, values: .init(selection: "a", date: "today")) == "a {{lang}} {{lang}} today")
+    }
+}
+
+@Suite("Placeholders that take lines")
+struct SurroundingLinesTests {
+    let values = TemplateValues(selection: "S", before: "one\ntwo\nthree\n", after: "\nfour\nfive\nsix")
+
+    @Test func sendsTheNearestLines() {
+        #expect(TemplateRenderer.render("{{before:2}}|{{selection}}|{{after:1}}", values: values) == "two\nthree|S|four")
+        #expect(TemplateRenderer.render("{{ before : 1 }}{{selection}}", values: values) == "threeS")
+    }
+
+    @Test func aSelectionInsideALineCountsThatLine() {
+        let v = TemplateValues(selection: "S", before: "first\nstart of ", after: " end\nlast")
+        #expect(TemplateRenderer.render("[{{before:1}}]{{selection}}[{{after:1}}]", values: v) == "[start of ]S[ end]")
+    }
+
+    @Test func defaultsToTenLines() {
+        let long = (1...30).map(String.init).joined(separator: "\n")
+        let out = TemplateRenderer.render("{{before}}|{{selection}}", values: .init(selection: "S", before: long))
+        #expect(out == (21...30).map(String.init).joined(separator: "\n") + "|S")
+        #expect(Placeholder.before.token == "{{before:10}}")
+    }
+
+    @Test func fewerLinesThanAskedAndNoneAtAll() {
+        #expect(TemplateRenderer.render("{{before:50}}{{selection}}", values: values) == "one\ntwo\nthreeS")
+        #expect(TemplateRenderer.render("{{before:5}}{{selection}}", values: .init(selection: "S")) == "S")
+    }
+
+    @Test func badParametersAreReportedAndSendNothing() {
+        let t = "{{before:0}} {{after:x}} {{before:}} {{app:3}} {{selection}}"
+        #expect(TemplateRenderer.unknownPlaceholders(in: t) == ["before:0", "after:x", "before:", "app:3"])
+        #expect(TemplateRenderer.placeholders(in: t) == [.selection])
+        #expect(TemplateRenderer.render(t, values: values) == "{{before:0}} {{after:x}} {{before:}} {{app:3}} S")
+    }
+
+    @Test func placeholdersDecideWhatIsSent() {
+        #expect(TemplateRenderer.placeholders(in: "{{app}} {{after:3}} {{nope}}") == [.app, .after])
+    }
+
+    @Test func aClearedNameShowsAsUntitled() {
+        #expect(Command(name: " ", action: .prompt(.init(provider: .appleOnDevice))).displayName == "Untitled")
     }
 }
 
@@ -54,24 +96,15 @@ struct ValidationTests {
     }
 
     @Test func unknownPlaceholderIsError() {
-        let issues = CommandValidator.validate(cmd(.init(provider: .appleOnDevice, template: "{{nope}}")), hasOpenRouterKey: true)
+        let issues = CommandValidator.validate(cmd(.init(provider: .appleOnDevice, prompt: "{{nope}}")), hasOpenRouterKey: true)
         #expect(issues.contains(.unknownPlaceholder("nope")))
-        #expect(CommandValidator.errors(cmd(.init(provider: .appleOnDevice, template: "{{nope}}")), hasOpenRouterKey: true).count == 1)
-    }
-
-    @Test func contextPlaceholderWithoutOptionWarns() {
-        let issues = CommandValidator.validate(cmd(.init(provider: .appleOnDevice, template: "{{url}} {{url}} {{selection}}")), hasOpenRouterKey: true)
-        #expect(issues == [.placeholderNeedsContext(.url)])
-        #expect(!issues[0].isError)
-        let ok = PromptAction(provider: .appleOnDevice, template: "{{url}} {{before}}", context: .init(url: true, surroundingText: 200))
-        #expect(CommandValidator.validate(cmd(ok), hasOpenRouterKey: true).isEmpty)
+        #expect(CommandValidator.validate(cmd(.init(provider: .appleOnDevice, prompt: "{{before:x}} {{before:3}}")), hasOpenRouterKey: true) == [.unknownPlaceholder("before:x")])
     }
 
     @Test func imageRules() {
         let image = PromptAction(provider: .appleOnDevice, resultKind: .image)
         let issues = CommandValidator.validate(cmd(image, output: .replace), hasOpenRouterKey: true)
-        #expect(issues.contains(.imageWithReplace))
-        #expect(issues.contains(.imageOnDevice))
+        #expect(issues == [.imageOnDevice])
         let c = cmd(PromptAction(provider: .openRouter, model: "m", resultKind: .image), output: .replace)
         #expect(c.effectiveOutput == .clipboard)
     }
@@ -103,34 +136,20 @@ struct PostProcessTests {
         #expect(PostProcessor.apply(all, to: "hi", originalSelection: "x\n") == "hi\n")
     }
 
-    @Test func stripsWrappingFence() {
-        #expect(PostProcessor.apply(all, to: "```swift\nlet a = 1\n```", originalSelection: "") == "let a = 1")
-        #expect(PostProcessor.apply(all, to: "```\nplain\n```\n", originalSelection: "") == "plain")
+    /// Whether to allow a lead-in or a code fence is up to the prompt.
+    @Test func keepsFencesAndLeadIns() {
+        for s in ["```swift\nlet a = 1\n```", "Here is the corrected text:\n\nThe cat."] {
+            #expect(PostProcessor.apply(all, to: s, originalSelection: "") == s)
+        }
     }
 
-    @Test func keepsFencesThatDoNotWrapEverything() {
-        let mixed = "Intro\n```\ncode\n```"
-        #expect(PostProcessor.apply(all, to: mixed, originalSelection: "") == mixed)
-        let two = "```\na\n```\n\n```\nb\n```"
-        #expect(PostProcessor.apply(all, to: two, originalSelection: "") == two)
-    }
-
-    @Test func stripsPreambleThenFence() {
-        let out = PostProcessor.apply(all, to: "Here is the corrected text:\n\n```\nThe cat.\n```", originalSelection: "")
-        #expect(out == "The cat.")
-        #expect(PostProcessor.apply(all, to: "Sure! Here you go:\nDone.", originalSelection: "") == "Done.")
-    }
-
-    @Test func keepsTextThatOnlyLooksLikeAPreamble() {
-        // No trailing colon: this is content, not a lead-in.
-        let s = "Here is my point.\nSecond line."
-        #expect(PostProcessor.apply(all, to: s, originalSelection: "") == s)
-        // A single line is never dropped.
-        #expect(PostProcessor.apply(all, to: "Here is:", originalSelection: "") == "Here is:")
+    @Test func ignoresRemovedOptionsInOldConfigs() throws {
+        let json = Data(#"{"trim": false, "stripCodeFence": true, "stripPreamble": false}"#.utf8)
+        #expect(try JSONDecoder().decode(PostProcess.self, from: json) == PostProcess(trim: false))
     }
 
     @Test func stepsCanBeTurnedOff() {
-        let none = PostProcess(trim: false, stripCodeFence: false, stripPreamble: false, matchTrailingNewline: false)
+        let none = PostProcess(trim: false, matchTrailingNewline: false)
         let raw = "  ```\nx\n```  \n"
         #expect(PostProcessor.apply(none, to: raw, originalSelection: "a\n") == raw)
     }
@@ -147,11 +166,11 @@ struct TokenTests {
 
     @Test func fitsGuard() {
         let small = String(repeating: "word ", count: 100)
-        #expect(TokenEstimator.fits(instructions: "Fix.", prompt: small, maxOutputTokens: nil, contextSize: 4096))
+        #expect(TokenEstimator.fits(prompt: small, maxOutputTokens: nil, contextSize: 4096))
         let huge = String(repeating: "x", count: 12_000)
-        #expect(!TokenEstimator.fits(instructions: "", prompt: huge, maxOutputTokens: nil, contextSize: 4096))
-        #expect(!TokenEstimator.fits(instructions: "", prompt: "hi", maxOutputTokens: 5000, contextSize: 4096))
+        #expect(!TokenEstimator.fits(prompt: huge, maxOutputTokens: nil, contextSize: 4096))
+        #expect(!TokenEstimator.fits(prompt: "hi", maxOutputTokens: 5000, contextSize: 4096))
         // A measured count from the model wins over the estimate.
-        #expect(TokenEstimator.fits(instructions: "", prompt: huge, maxOutputTokens: 100, contextSize: 4096, measuredInputTokens: 2000))
+        #expect(TokenEstimator.fits(prompt: huge, maxOutputTokens: 100, contextSize: 4096, measuredInputTokens: 2000))
     }
 }

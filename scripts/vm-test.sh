@@ -33,7 +33,9 @@ trap cleanup EXIT
 build_apps
 rm -rf "$ROOT/build/results"
 tart clone "$GOLDEN_VM" "$RUN_VM"
-if (( WINDOW )); then vm_start "$RUN_VM"; else vm_start "$RUN_VM" --no-graphics; fi
+# Tart shares the clipboard by default: the user's copies would leak into the
+# tests, and the tests' copies into the user's clipboard.
+if (( WINDOW )); then vm_start "$RUN_VM" --no-clipboard; else vm_start "$RUN_VM" --no-clipboard --no-graphics; fi
 vm_install_apps "$RUN_VM"
 
 # A copy relaunched at login would ignore --args, so start a fresh one.

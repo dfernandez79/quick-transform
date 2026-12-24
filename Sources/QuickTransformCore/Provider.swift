@@ -2,17 +2,15 @@ import Foundation
 
 public struct ModelRequest: Sendable, Equatable {
     public var model: String
-    public var instructions: String
     public var prompt: String
     public var effort: ReasoningEffort?
     public var temperature: Double?
     public var maxOutputTokens: Int?
     public var resultKind: ResultKind
 
-    public init(model: String = "", instructions: String = "", prompt: String, effort: ReasoningEffort? = nil,
+    public init(model: String = "", prompt: String, effort: ReasoningEffort? = nil,
                 temperature: Double? = nil, maxOutputTokens: Int? = nil, resultKind: ResultKind = .text) {
         self.model = model
-        self.instructions = instructions
         self.prompt = prompt
         self.effort = effort
         self.temperature = temperature
@@ -21,7 +19,7 @@ public struct ModelRequest: Sendable, Equatable {
     }
 
     public init(action: PromptAction, renderedPrompt: String) {
-        self.init(model: action.model, instructions: action.instructions, prompt: renderedPrompt,
+        self.init(model: action.model, prompt: renderedPrompt,
                   effort: action.effort, temperature: action.temperature,
                   maxOutputTokens: action.maxOutputTokens, resultKind: action.resultKind)
     }
@@ -140,10 +138,10 @@ public enum TokenEstimator {
     /// Tokens reserved for the response when the command sets no maximum.
     public static let defaultOutputReserve = 1024
 
-    /// Whether instructions + prompt + expected output fit the context window.
-    public static func fits(instructions: String, prompt: String, maxOutputTokens: Int?, contextSize: Int,
+    /// Whether the prompt and the expected output fit the context window.
+    public static func fits(prompt: String, maxOutputTokens: Int?, contextSize: Int,
                             measuredInputTokens: Int? = nil) -> Bool {
-        let input = measuredInputTokens ?? (estimate(instructions) + estimate(prompt))
+        let input = measuredInputTokens ?? estimate(prompt)
         let output = maxOutputTokens ?? defaultOutputReserve
         return input + output <= contextSize
     }

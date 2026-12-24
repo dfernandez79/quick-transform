@@ -35,16 +35,18 @@ struct AppleFMProvider: ModelProvider {
 
         var measured: Int?
         if #available(macOS 26.4, *) {
-            let combined = request.instructions.isEmpty ? request.prompt : request.instructions + "\n\n" + request.prompt
-            measured = try? await model.tokenCount(for: combined)
+            measured = try? await model.tokenCount(for: request.prompt)
         }
-        guard TokenEstimator.fits(instructions: request.instructions, prompt: request.prompt,
+        guard TokenEstimator.fits(prompt: request.prompt,
                                   maxOutputTokens: request.maxOutputTokens, contextSize: contextSize,
                                   measuredInputTokens: measured) else {
             throw ProviderError.inputTooLong
         }
 
-        let session = LanguageModelSession(model: model, instructions: request.instructions.isEmpty ? nil : request.instructions)
+        // The whole prompt goes in one message. With the instructions sent
+        // apart and the selection alone as the message, the model answered
+        // selected questions instead of transforming them (design §9.1).
+        let session = LanguageModelSession(model: model)
         let options = GenerationOptions(temperature: request.temperature, maximumResponseTokens: request.maxOutputTokens)
         do {
             let response = try await session.respond(to: request.prompt, options: options)

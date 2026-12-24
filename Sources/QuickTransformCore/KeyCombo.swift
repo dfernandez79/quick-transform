@@ -48,6 +48,22 @@ public struct KeyCombo: Hashable, Sendable, Codable {
         modifiers.symbols + (key ?? KeyCodeNames.name(for: keyCode))
     }
 
+    /// The keys to draw as keycaps. All four modifiers together are one Hyper
+    /// key (✦). This is display only: config.json still stores the modifiers.
+    public var keycaps: [Keycap] {
+        let modifierCaps: [Keycap] = modifiers == .hyper
+            ? [.hyper]
+            : Modifiers.named.filter { modifiers.contains($0.0) }.map { .key($0.2) }
+        return modifierCaps + [.key(key ?? KeyCodeNames.name(for: keyCode))]
+    }
+
+    /// The shortcut in words, for VoiceOver.
+    public var spokenDescription: String {
+        let names = Modifiers.named.filter { modifiers.contains($0.0) }.map { $0.1.capitalized }
+        let key = key ?? KeyCodeNames.name(for: keyCode)
+        return (names + [KeyCodeNames.spoken[key] ?? key]).joined(separator: " ")
+    }
+
     // Equality and hashing ignore the display hint.
     public static func == (lhs: KeyCombo, rhs: KeyCombo) -> Bool {
         lhs.keyCode == rhs.keyCode && lhs.modifiers == rhs.modifiers
@@ -85,6 +101,13 @@ public struct KeyCombo: Hashable, Sendable, Codable {
     }
 }
 
+/// One drawn key of a shortcut.
+public enum Keycap: Hashable, Sendable {
+    /// ⌃⌥⇧⌘ held together, drawn as ✦.
+    case hyper
+    case key(String)
+}
+
 /// Fallback names for key codes when no display character was recorded.
 public enum KeyCodeNames {
     static let table: [UInt32: String] = [
@@ -97,6 +120,14 @@ public enum KeyCodeNames {
         122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8",
         101: "F9", 109: "F10", 103: "F11", 111: "F12",
         123: "←", 124: "→", 125: "↓", 126: "↑",
+    ]
+
+    /// Words for keys whose symbol VoiceOver may skip or misread.
+    static let spoken: [String: String] = [
+        "\\": "Backslash", "/": "Slash", "`": "Grave accent", "-": "Minus", "=": "Equals",
+        "[": "Left bracket", "]": "Right bracket", ";": "Semicolon", "'": "Quote", ",": "Comma", ".": "Period",
+        "↩": "Return", "⇥": "Tab", "⌫": "Delete", "⎋": "Escape",
+        "←": "Left arrow", "→": "Right arrow", "↓": "Down arrow", "↑": "Up arrow",
     ]
 
     public static func name(for keyCode: UInt32) -> String {

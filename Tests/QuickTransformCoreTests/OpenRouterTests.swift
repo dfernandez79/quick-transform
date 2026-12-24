@@ -14,7 +14,7 @@ func bodyJSON(_ request: URLRequest) throws -> [String: Any] {
 
 @Suite("OpenRouter request encoding")
 struct OpenRouterRequestTests {
-    let base = ModelRequest(model: "openai/gpt-5-mini", instructions: "Be brief.", prompt: "Hello", effort: .low, temperature: 0.2, maxOutputTokens: 300)
+    let base = ModelRequest(model: "openai/gpt-5-mini", prompt: "Hello", effort: .low, temperature: 0.2, maxOutputTokens: 300)
 
     @Test func chatRequestShape() throws {
         let r = try OpenRouterAPI.chatRequest(base, apiKey: "sk-test")
@@ -29,7 +29,7 @@ struct OpenRouterRequestTests {
         #expect(body["max_tokens"] as? Int == 300)
         #expect(body["stream"] as? Bool == false)
         let messages = try #require(body["messages"] as? [[String: String]])
-        #expect(messages == [["role": "system", "content": "Be brief."], ["role": "user", "content": "Hello"]])
+        #expect(messages == [["role": "user", "content": "Hello"]])
     }
 
     @Test func reasoningOmittedWhenNilOrUnsupported() throws {
@@ -48,10 +48,10 @@ struct OpenRouterRequestTests {
     }
 
     @Test func imageRequestUsesImagesEndpoint() throws {
-        let r = try OpenRouterAPI.imageRequest(ModelRequest(model: "google/gemini-image", instructions: "Flat style.", prompt: "A cat", resultKind: .image), apiKey: "k")
+        let r = try OpenRouterAPI.imageRequest(ModelRequest(model: "google/gemini-image", prompt: "A cat", resultKind: .image), apiKey: "k")
         #expect(r.url?.absoluteString == "https://openrouter.ai/api/v1/images")
         let body = try bodyJSON(r)
-        #expect(body["prompt"] as? String == "Flat style.\n\nA cat")
+        #expect(body["prompt"] as? String == "A cat")
         #expect(body["response_format"] as? String == "b64_json")
         #expect(body["n"] as? Int == 1)
     }

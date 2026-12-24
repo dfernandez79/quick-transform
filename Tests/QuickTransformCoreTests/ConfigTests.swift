@@ -21,13 +21,15 @@ struct ConfigTests {
         let data = try ConfigCodec.standard.encode(Config(commands: [cmd]))
         let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let first = try #require((json["commands"] as? [[String: Any]])?.first)
-        #expect(json["version"] as? Int == 1)
+        #expect(json["version"] as? Int == 2)
         #expect(first["timeoutSeconds"] as? Double == 30)
         let action = try #require(first["action"] as? [String: Any])
         #expect(action["type"] as? String == "prompt")
         #expect(action["provider"] as? String == "openRouter")
         #expect(action["model"] as? String == "openai/gpt-5-mini")
         #expect(action["effort"] as? String == "low")
+        #expect(action["prompt"] as? String == "{{selection}}")
+        #expect(action["instructions"] == nil && action["template"] == nil && action["context"] == nil)
         let shortcut = try #require(first["shortcut"] as? [String: Any])
         #expect(shortcut["keyCode"] as? Int == 42)
         #expect(shortcut["modifiers"] as? [String] == ["control", "option", "shift", "command"])
@@ -39,12 +41,12 @@ struct ConfigTests {
         """
         let config = try ConfigCodec.standard.decode(Data(json.utf8))
         let cmd = try #require(config.commands.first)
-        #expect(config.version == 1)
+        #expect(config.version == 2)
         #expect(cmd.enabled)
         #expect(cmd.output == .replace)
         #expect(cmd.emptySelection == .abort)
         #expect(cmd.timeout == .seconds(60))
-        #expect(cmd.action.prompt?.template == "{{selection}}")
+        #expect(cmd.action.prompt?.prompt == "{{selection}}")
         #expect(cmd.action.prompt?.postProcess == .default)
         #expect(config.settings.isClipboardOnly("com.apple.Terminal"))
     }
@@ -64,7 +66,7 @@ struct ConfigTests {
 
     @Test func newerVersionIsRejected() {
         let json = #"{ "version": 99, "commands": [] }"#
-        #expect(throws: ConfigError.newerVersion(found: 99, supported: 1)) {
+        #expect(throws: ConfigError.newerVersion(found: 99, supported: 2)) {
             try ConfigCodec.standard.decode(Data(json.utf8))
         }
     }
@@ -100,6 +102,32 @@ struct ConfigTests {
         let config = try codec.decode(Data(v1.utf8))
         #expect(config.commands.first?.name == "Old")
         #expect(config.version == 3)
+    }
+
+    func prompt(fromAction action: String, version: Int? = 1) throws -> String? {
+        let v = version.map { #""version": \#($0), "# } ?? ""
+        let json = #"{ \#(v)"commands": [ { "name": "x", "action": { "type": "prompt", "provider": "appleOnDevice", \#(action) } } ] }"#
+        let config = try ConfigCodec.standard.decode(Data(json.utf8))
+        #expect(config.version == 2)
+        return config.commands.first?.action.prompt?.prompt
+    }
+
+    @Test func v1InstructionsAndTemplateBecomeOnePrompt() throws {
+        #expect(try prompt(fromAction: #""instructions": "You fix text.", "template": "Fix:\n\n{{selection}}""#) == "You fix text.\n\nFix:\n\n{{selection}}")
+        #expect(try prompt(fromAction: #""instructions": "", "template": "Fix: {{selection}}""#) == "Fix: {{selection}}")
+        #expect(try prompt(fromAction: #""instructions": "You fix text.""#) == "You fix text.\n\n{{selection}}")
+        // Hand-written files may have no version.
+        #expect(try prompt(fromAction: #""instructions": "A", "template": "B""#, version: nil) == "A\n\nB")
+        // The new field wins.
+        #expect(try prompt(fromAction: #""prompt": "New", "template": "Old""#, version: 2) == "New")
+    }
+
+    @Test func v1PlaceholdersKeepSendingOnlyWhatWasOn() throws {
+        // Off in v1 meant nothing was sent, so upgrading must not start sending it.
+        #expect(try prompt(fromAction: #""template": "[{{clipboard}}][{{app}}][{{before}}] {{selection}}""#) == "[][][] {{selection}}")
+        #expect(try prompt(fromAction: #""template": "{{app}} {{url}} {{selection}}", "context": { "appName": true }"#) == "{{app}}  {{selection}}")
+        #expect(try prompt(fromAction: #""template": "{{before}}|{{after}}", "context": { "surroundingText": 500 }"#) == "{{before:7}}|{{after:7}}")
+        #expect(try prompt(fromAction: #""template": "{{lang}} {{selection}}""#) == "{{lang}} {{selection}}")
     }
 
     @Test func missingMigrationFails() {

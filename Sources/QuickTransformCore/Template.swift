@@ -1,13 +1,14 @@
 import Foundation
 
-/// The values a template can reference. Context values are nil when the
-/// command did not opt in to them.
+/// The values a prompt can reference. Everything but the selection is nil
+/// unless the prompt uses its placeholder.
 public struct TemplateValues: Sendable, Equatable {
     public var selection: String
     public var app: String?
     public var windowTitle: String?
     public var url: String?
     public var clipboard: String?
+    /// Up to `surroundingLimit` characters; the placeholder picks its lines from them.
     public var before: String?
     public var after: String?
     public var date: String?
@@ -23,6 +24,10 @@ public struct TemplateValues: Sendable, Equatable {
         self.after = after
         self.date = date
     }
+
+    /// Most characters read on each side of the selection. In many apps a
+    /// paragraph is a single line, so a line count alone doesn't bound it.
+    public static let surroundingLimit = 4000
 
     func value(for placeholder: Placeholder) -> String {
         switch placeholder {
@@ -48,19 +53,12 @@ public enum Placeholder: String, CaseIterable, Sendable {
     case after
     case date
 
-    public var token: String { "{{\(rawValue)}}" }
+    /// `{{before}}` and `{{after}}` take a number of lines: `{{before:10}}`.
+    public var takesLines: Bool { self == .before || self == .after }
 
-    /// Whether the command's context options enable this placeholder.
-    public func isEnabled(by context: ContextOptions) -> Bool {
-        switch self {
-        case .selection: true
-        case .app: context.appName
-        case .windowTitle: context.windowTitle
-        case .url: context.url
-        case .clipboard: context.clipboard
-        case .before, .after: (context.surroundingText ?? 0) > 0
-        case .date: context.dateTime
-        }
+    /// What "Insert placeholder…" adds to the prompt.
+    public var token: String {
+        takesLines ? "{{\(rawValue):\(TemplateRenderer.defaultLines)}}" : "{{\(rawValue)}}"
     }
 
     public var label: String {
@@ -68,42 +66,67 @@ public enum Placeholder: String, CaseIterable, Sendable {
         case .selection: "Selection"
         case .app: "App name"
         case .windowTitle: "Window title"
-        case .url: "URL"
+        case .url: "Page URL"
         case .clipboard: "Clipboard"
-        case .before: "Text before selection"
-        case .after: "Text after selection"
+        case .before: "10 lines before the selection"
+        case .after: "10 lines after the selection"
         case .date: "Date and time"
         }
     }
 }
 
 public enum TemplateRenderer {
-    /// `{{ name }}`, allowing spaces inside the braces.
-    nonisolated(unsafe) static let pattern = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/
+    /// Lines sent by `{{before}}` and `{{after}}` when no number is given.
+    public static let defaultLines = 10
 
-    /// Every placeholder name used in the template, in order of appearance.
-    public static func placeholderNames(in template: String) -> [String] {
-        template.matches(of: pattern).map { String($0.output.1) }
+    /// `{{ name }}` or `{{ name:10 }}`, allowing spaces inside the braces.
+    nonisolated(unsafe) static let pattern = /\{\{\s*([A-Za-z0-9_]+)\s*(?::\s*([A-Za-z0-9_]*)\s*)?\}\}/
+
+    private struct Use {
+        /// As written, without the braces: `before:10`.
+        var name: String
+        /// Nil when the name is unknown or its parameter makes no sense.
+        var placeholder: Placeholder?
+        var lines = TemplateRenderer.defaultLines
+
+        init(_ match: Regex<(Substring, Substring, Substring?)>.Match) {
+            name = String(match.output.1) + (match.output.2.map { ":" + $0 } ?? "")
+            guard let known = Placeholder(rawValue: String(match.output.1)) else { return }
+            if let parameter = match.output.2 {
+                guard known.takesLines, let count = Int(parameter), count > 0 else { return }
+                lines = count
+            }
+            placeholder = known
+        }
+    }
+
+    /// The placeholders a prompt uses. They decide what a command sends.
+    public static func placeholders(in template: String) -> Set<Placeholder> {
+        Set(template.matches(of: pattern).compactMap { Use($0).placeholder })
     }
 
     public static func unknownPlaceholders(in template: String) -> [String] {
         var seen = Set<String>()
-        return placeholderNames(in: template).filter {
-            Placeholder(rawValue: $0) == nil && seen.insert($0).inserted
-        }
+        return template.matches(of: pattern).map { Use($0) }
+            .filter { $0.placeholder == nil && seen.insert($0.name).inserted }
+            .map(\.name)
     }
 
-    /// Renders the template. If it has no `{{selection}}`, the selection is
+    /// Renders the prompt. If it has no `{{selection}}`, the selection is
     /// appended after a blank line. Unknown placeholders are left as written;
-    /// validation reports them before a run.
+    /// the editor reports them.
     public static func render(_ template: String, values: TemplateValues) -> String {
-        let names = placeholderNames(in: template)
         var rendered = template.replacing(pattern) { match in
-            let name = String(match.output.1)
-            guard let placeholder = Placeholder(rawValue: name) else { return String(match.output.0) }
-            return values.value(for: placeholder)
+            let use = Use(match)
+            guard let placeholder = use.placeholder else { return String(match.output.0) }
+            let value = values.value(for: placeholder)
+            switch placeholder {
+            case .before: return lastLines(use.lines, of: value)
+            case .after: return firstLines(use.lines, of: value)
+            default: return value
+            }
         }
-        if !names.contains(Placeholder.selection.rawValue) {
+        if !placeholders(in: template).contains(.selection) {
             if rendered.isEmpty {
                 rendered = values.selection
             } else {
@@ -112,5 +135,19 @@ public enum TemplateRenderer {
             }
         }
         return rendered
+    }
+
+    // The line break next to the selection doesn't count as a line of its own.
+
+    private static func lastLines(_ count: Int, of text: String) -> String {
+        var lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        if lines.count > 1, lines.last?.isEmpty == true { lines.removeLast() }
+        return lines.suffix(count).joined(separator: "\n")
+    }
+
+    private static func firstLines(_ count: Int, of text: String) -> String {
+        var lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        if lines.count > 1, lines.first?.isEmpty == true { lines.removeFirst() }
+        return lines.prefix(count).joined(separator: "\n")
     }
 }

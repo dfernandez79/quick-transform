@@ -13,29 +13,25 @@ public enum StarterCommands {
                 name: "Fix grammar", shortcut: combo, order: 0,
                 action: .prompt(PromptAction(
                     provider: .appleOnDevice,
-                    instructions: "You fix spelling, grammar and punctuation. Change as little as possible and keep the author's voice and formatting. " + rewriteRules,
-                    template: "Fix the grammar:\n\n{{selection}}")),
+                    prompt: "You fix spelling, grammar and punctuation. Change as little as possible and keep the author's voice and formatting. " + rewriteRules + "\n\nFix the grammar:\n\n{{selection}}")),
                 output: .replace),
             Command(
                 name: "Summarize", shortcut: combo, order: 1,
                 action: .prompt(PromptAction(
                     provider: .appleOnDevice,
-                    instructions: "You write short, faithful summaries. Return only the summary.",
-                    template: "Summarize the following text in a few sentences:\n\n{{selection}}")),
+                    prompt: "You write short, faithful summaries. Return only the summary.\n\nSummarize the following text in a few sentences:\n\n{{selection}}")),
                 output: .clipboard),
             Command(
                 name: "Make concise", shortcut: combo, order: 2,
                 action: .prompt(PromptAction(
                     provider: .appleOnDevice,
-                    instructions: "You make text shorter and clearer without losing meaning. " + rewriteRules,
-                    template: "Make this more concise:\n\n{{selection}}")),
+                    prompt: "You make text shorter and clearer without losing meaning. " + rewriteRules + "\n\nMake this more concise:\n\n{{selection}}")),
                 output: .replace),
             Command(
                 name: "Translate to English", shortcut: combo, order: 3,
                 action: .prompt(PromptAction(
                     provider: .appleOnDevice,
-                    instructions: "You are a translator. Translate into natural English. Return only the translation.",
-                    template: "Translate to English:\n\n{{selection}}")),
+                    prompt: "You are a translator. Translate into natural English. Return only the translation.\n\nTranslate to English:\n\n{{selection}}")),
                 output: .replace),
         ]
     }

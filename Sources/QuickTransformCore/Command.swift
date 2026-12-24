@@ -35,63 +35,21 @@ public enum ResultKind: String, Codable, Sendable, CaseIterable {
 
 public struct PostProcess: Codable, Sendable, Equatable {
     public var trim: Bool
-    public var stripCodeFence: Bool
-    public var stripPreamble: Bool
     public var matchTrailingNewline: Bool
 
-    public init(trim: Bool = true, stripCodeFence: Bool = true, stripPreamble: Bool = true, matchTrailingNewline: Bool = true) {
+    public init(trim: Bool = true, matchTrailingNewline: Bool = true) {
         self.trim = trim
-        self.stripCodeFence = stripCodeFence
-        self.stripPreamble = stripPreamble
         self.matchTrailingNewline = matchTrailingNewline
     }
 
     public static let `default` = PostProcess()
 
-    enum CodingKeys: String, CodingKey { case trim, stripCodeFence, stripPreamble, matchTrailingNewline }
+    enum CodingKeys: String, CodingKey { case trim, matchTrailingNewline }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         trim = try c.decodeIfPresent(Bool.self, forKey: .trim) ?? true
-        stripCodeFence = try c.decodeIfPresent(Bool.self, forKey: .stripCodeFence) ?? true
-        stripPreamble = try c.decodeIfPresent(Bool.self, forKey: .stripPreamble) ?? true
         matchTrailingNewline = try c.decodeIfPresent(Bool.self, forKey: .matchTrailingNewline) ?? true
-    }
-}
-
-public struct ContextOptions: Codable, Sendable, Equatable {
-    public var appName: Bool
-    public var windowTitle: Bool
-    public var url: Bool
-    public var clipboard: Bool
-    /// N characters before/after the selection, read over AX.
-    public var surroundingText: Int?
-    public var dateTime: Bool
-
-    public init(appName: Bool = false, windowTitle: Bool = false, url: Bool = false,
-                clipboard: Bool = false, surroundingText: Int? = nil, dateTime: Bool = false) {
-        self.appName = appName
-        self.windowTitle = windowTitle
-        self.url = url
-        self.clipboard = clipboard
-        self.surroundingText = surroundingText
-        self.dateTime = dateTime
-    }
-
-    public static let none = ContextOptions()
-
-    public var isEmpty: Bool { self == .none }
-
-    enum CodingKeys: String, CodingKey { case appName, windowTitle, url, clipboard, surroundingText, dateTime }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        appName = try c.decodeIfPresent(Bool.self, forKey: .appName) ?? false
-        windowTitle = try c.decodeIfPresent(Bool.self, forKey: .windowTitle) ?? false
-        url = try c.decodeIfPresent(Bool.self, forKey: .url) ?? false
-        clipboard = try c.decodeIfPresent(Bool.self, forKey: .clipboard) ?? false
-        surroundingText = try c.decodeIfPresent(Int.self, forKey: .surroundingText)
-        dateTime = try c.decodeIfPresent(Bool.self, forKey: .dateTime) ?? false
     }
 }
 
@@ -99,46 +57,42 @@ public struct PromptAction: Codable, Sendable, Equatable {
     public var provider: ProviderID
     /// OpenRouter model slug. Ignored for the on-device provider.
     public var model: String
-    public var instructions: String
-    public var template: String
+    /// Everything sent to the model, as one message. Its placeholders decide
+    /// which context is sent along (design §7.1).
+    public var prompt: String
     public var effort: ReasoningEffort?
+    /// Only settable in config.json. Nil uses the model's default.
     public var temperature: Double?
     public var maxOutputTokens: Int?
-    public var context: ContextOptions
     public var resultKind: ResultKind
     public var postProcess: PostProcess
 
-    public init(provider: ProviderID, model: String = "", instructions: String = "",
-                template: String = "{{selection}}", effort: ReasoningEffort? = nil,
+    public init(provider: ProviderID, model: String = "", prompt: String = "{{selection}}", effort: ReasoningEffort? = nil,
                 temperature: Double? = nil, maxOutputTokens: Int? = nil,
-                context: ContextOptions = .none, resultKind: ResultKind = .text,
+                resultKind: ResultKind = .text,
                 postProcess: PostProcess = .default) {
         self.provider = provider
         self.model = model
-        self.instructions = instructions
-        self.template = template
+        self.prompt = prompt
         self.effort = effort
         self.temperature = temperature
         self.maxOutputTokens = maxOutputTokens
-        self.context = context
         self.resultKind = resultKind
         self.postProcess = postProcess
     }
 
     enum CodingKeys: String, CodingKey {
-        case provider, model, instructions, template, effort, temperature, maxOutputTokens, context, resultKind, postProcess
+        case provider, model, prompt, effort, temperature, maxOutputTokens, resultKind, postProcess
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         provider = try c.decode(ProviderID.self, forKey: .provider)
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? ""
-        instructions = try c.decodeIfPresent(String.self, forKey: .instructions) ?? ""
-        template = try c.decodeIfPresent(String.self, forKey: .template) ?? "{{selection}}"
+        prompt = try c.decodeIfPresent(String.self, forKey: .prompt) ?? LegacyPrompt(from: decoder).merged
         effort = try c.decodeIfPresent(ReasoningEffort.self, forKey: .effort)
         temperature = try c.decodeIfPresent(Double.self, forKey: .temperature)
         maxOutputTokens = try c.decodeIfPresent(Int.self, forKey: .maxOutputTokens)
-        context = try c.decodeIfPresent(ContextOptions.self, forKey: .context) ?? .none
         resultKind = try c.decodeIfPresent(ResultKind.self, forKey: .resultKind) ?? .text
         postProcess = try c.decodeIfPresent(PostProcess.self, forKey: .postProcess) ?? .default
     }
@@ -147,14 +101,55 @@ public struct PromptAction: Codable, Sendable, Equatable {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(provider, forKey: .provider)
         if provider == .openRouter { try c.encode(model, forKey: .model) }
-        try c.encode(instructions, forKey: .instructions)
-        try c.encode(template, forKey: .template)
+        try c.encode(prompt, forKey: .prompt)
         try c.encodeIfPresent(effort, forKey: .effort)
         try c.encodeIfPresent(temperature, forKey: .temperature)
         try c.encodeIfPresent(maxOutputTokens, forKey: .maxOutputTokens)
-        if !context.isEmpty { try c.encode(context, forKey: .context) }
         try c.encode(resultKind, forKey: .resultKind)
         if postProcess != .default { try c.encode(postProcess, forKey: .postProcess) }
+    }
+}
+
+/// Version 1 of config.json split the prompt into `instructions` and
+/// `template`, with `context` switches that had to be on for a placeholder to
+/// be filled in. Reads those fields as one prompt that sends the same things.
+private struct LegacyPrompt: Decodable {
+    struct Context: Decodable {
+        var appName: Bool?
+        var windowTitle: Bool?
+        var url: Bool?
+        var clipboard: Bool?
+        var surroundingText: Int?
+        var dateTime: Bool?
+    }
+
+    var instructions: String?
+    var template: String?
+    var context: Context?
+
+    var merged: String {
+        let body = (template ?? Placeholder.selection.token).replacing(TemplateRenderer.pattern) { match in
+            guard match.output.2 == nil, let placeholder = Placeholder(rawValue: String(match.output.1)) else {
+                return String(match.output.0)
+            }
+            let characters = context?.surroundingText ?? 0
+            let wasOn = switch placeholder {
+            case .selection: true
+            case .app: context?.appName ?? false
+            case .windowTitle: context?.windowTitle ?? false
+            case .url: context?.url ?? false
+            case .clipboard: context?.clipboard ?? false
+            case .date: context?.dateTime ?? false
+            case .before, .after: characters > 0
+            }
+            // A placeholder that was switched off sent nothing, so it must not start to now.
+            guard wasOn else { return "" }
+            guard placeholder.takesLines else { return String(match.output.0) }
+            return "{{\(placeholder.rawValue):\(max(1, (characters + 79) / 80))}}"
+        }
+        return [instructions ?? "", body]
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .joined(separator: "\n\n")
     }
 }
 
@@ -235,13 +230,14 @@ public struct Command: Codable, Identifiable, Sendable, Equatable {
         self.timeout = timeout
     }
 
+    /// The name to show in lists, where a cleared name would leave a blank row.
+    public var displayName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Untitled" : name
+    }
+
     /// The output that will actually be used: image results always go to the clipboard.
     public var effectiveOutput: OutputMode {
         action.prompt?.resultKind == .image ? .clipboard : output
-    }
-
-    public var sendsTextOffDevice: Bool {
-        action.prompt?.provider == .openRouter
     }
 
     public var timeoutSeconds: Double {

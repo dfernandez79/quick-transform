@@ -47,8 +47,16 @@ struct OnboardingView: View {
             }
 
             step(3, "Try it", done: false) {
-                let combo = model.store.commands.compactMap(\.shortcut).first?.displayString ?? "your shortcut"
-                Text("Select some text in TextEdit or Notes and press **\(combo)**. Pick a command with its number, or with ↑ ↓ and Return.")
+                HStack(spacing: 6) {
+                    Text("Select some text in TextEdit or Notes and press")
+                    if let combo = model.store.commands.compactMap(\.shortcut).first {
+                        KeycapsView(combo: combo)
+                        if combo.modifiers == .hyper { Text("(✦ is ⌃⌥⇧⌘)").foregroundStyle(.secondary) }
+                    } else {
+                        Text("your shortcut.")
+                    }
+                }
+                Text("Pick a command with its number, or with ↑ ↓ and Return. Show Commands in the menu bar lists them all.")
                     .fixedSize(horizontal: false, vertical: true)
             }
 

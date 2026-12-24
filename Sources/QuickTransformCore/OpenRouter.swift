@@ -45,9 +45,7 @@ public enum OpenRouterAPI {
 
     /// - Parameter supportsReasoning: from the model catalog; `false` drops `reasoning`.
     public static func chatRequest(_ request: ModelRequest, apiKey: String, supportsReasoning: Bool? = nil) throws -> URLRequest {
-        var messages: [ChatBody.Message] = []
-        if !request.instructions.isEmpty { messages.append(.init(role: "system", content: request.instructions)) }
-        messages.append(.init(role: "user", content: request.prompt))
+        let messages = [ChatBody.Message(role: "user", content: request.prompt)]
         let reasoning = (supportsReasoning == false) ? nil : request.effort.map { ChatBody.Reasoning(effort: $0.rawValue) }
         let body = ChatBody(model: request.model, messages: messages, reasoning: reasoning,
                             temperature: request.temperature, max_tokens: request.maxOutputTokens)
@@ -55,9 +53,7 @@ public enum OpenRouterAPI {
     }
 
     public static func imageRequest(_ request: ModelRequest, apiKey: String) throws -> URLRequest {
-        var prompt = request.prompt
-        if !request.instructions.isEmpty { prompt = request.instructions + "\n\n" + prompt }
-        return try makeRequest(url: imagesURL, body: ImageBody(model: request.model, prompt: prompt), apiKey: apiKey)
+        return try makeRequest(url: imagesURL, body: ImageBody(model: request.model, prompt: request.prompt), apiKey: apiKey)
     }
 
     public static func getRequest(_ url: URL, apiKey: String?) -> URLRequest {

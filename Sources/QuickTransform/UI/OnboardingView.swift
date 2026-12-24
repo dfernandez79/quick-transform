@@ -1,94 +1,259 @@
 import QuickTransformCore
 import SwiftUI
 
-/// First-run onboarding (plan Phase 8): permissions, an optional key, a first try.
-struct OnboardingView: View {
-    @Environment(AppModel.self) private var model
-    let close: () -> Void
-    @State private var key = ""
+enum OnboardingPage: Int, CaseIterable {
+    case welcome, accessibility, openRouterKey, tryIt
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(spacing: 12) {
-                Image(systemName: "wand.and.sparkles").font(.system(size: 34)).foregroundStyle(.tint)
-                VStack(alignment: .leading) {
-                    Text("Quick Transform").font(.title.bold())
-                    Text("Select text in any app, press a shortcut, and get it back transformed.")
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            step(1, "Allow Accessibility", done: model.accessibilityGranted) {
-                Text("Quick Transform reads the selected text, and pastes the result back, through macOS Accessibility. Nothing is monitored outside a run.")
-                    .fixedSize(horizontal: false, vertical: true)
-                if !model.accessibilityGranted {
-                    HStack {
-                        Button("Open System Settings") {
-                            Permissions.requestAccessibility()
-                            Permissions.openAccessibilitySettings()
-                        }
-                        .buttonStyle(.borderedProminent)
-                        ProgressView().controlSize(.small)
-                        Text("Waiting for access…").foregroundStyle(.secondary).font(.caption)
-                    }
-                }
-            }
-
-            step(2, "Add an OpenRouter key (optional)", done: model.hasOpenRouterKey) {
-                Text("The starter commands run on device with Apple Intelligence. Add a key to use OpenRouter models; text sent there leaves this Mac.")
-                    .fixedSize(horizontal: false, vertical: true)
-                if !model.hasOpenRouterKey {
-                    HStack {
-                        SecureField("sk-or-…", text: $key).frame(maxWidth: 260)
-                        Button("Save") { model.saveOpenRouterKey(key); key = "" }
-                            .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                }
-            }
-
-            step(3, "Try it", done: false) {
-                HStack(spacing: 6) {
-                    Text("Select some text in TextEdit or Notes and press")
-                    if let combo = model.store.commands.compactMap(\.shortcut).first {
-                        KeycapsView(combo: combo)
-                        if combo.modifiers == .hyper { Text("(✦ is ⌃⌥⇧⌘)").foregroundStyle(.secondary) }
-                    } else {
-                        Text("your shortcut.")
-                    }
-                }
-                Text("Pick a command with its number, or with ↑ ↓ and Return. Show Commands in the menu bar lists them all.")
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Spacer()
-            HStack {
-                Button("Open Settings") { model.windows.showSettings(.providers) }
-                Spacer()
-                Button("Done") {
-                    UserDefaults.standard.set(true, forKey: "onboardingDone")
-                    close()
-                }
-                .keyboardShortcut(.defaultAction)
-            }
+    var title: String {
+        switch self {
+        case .welcome: "Welcome to Quick Transform"
+        case .accessibility: "Allow Accessibility"
+        case .openRouterKey: "Add an OpenRouter key"
+        case .tryIt: "Try it"
         }
-        .padding(24)
-        .frame(width: 560, height: 520)
     }
 
-    private func step(_ n: Int, _ title: String, done: Bool, @ViewBuilder content: () -> some View) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            ZStack {
-                Circle().fill(done ? Color.green : Color.secondary.opacity(0.2)).frame(width: 26, height: 26)
-                if done { Image(systemName: "checkmark").foregroundStyle(.white).font(.caption.bold()) }
-                else { Text("\(n)").font(.callout.bold()) }
+    var symbol: String {
+        switch self {
+        case .welcome: "wand.and.sparkles"
+        case .accessibility: "accessibility"
+        case .openRouterKey: "key"
+        case .tryIt: "character.cursor.ibeam"
+        }
+    }
+
+    var next: OnboardingPage? { OnboardingPage(rawValue: rawValue + 1) }
+    var previous: OnboardingPage? { OnboardingPage(rawValue: rawValue - 1) }
+}
+
+/// The page on screen, kept outside the view so the menu can open the wizard at one.
+@MainActor
+@Observable
+final class OnboardingState {
+    var page: OnboardingPage
+
+    init(page: OnboardingPage = .welcome) { self.page = page }
+}
+
+/// The first-run wizard (plan Phase 8): permissions, an optional key, a first try.
+/// Every page can be skipped.
+struct OnboardingView: View {
+    static let size = CGSize(width: 560, height: 500)
+
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Bindable var state: OnboardingState
+    let close: () -> Void
+    @State private var key = ""
+    @State private var keyError: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 18) {
+                Image(systemName: state.page.symbol)
+                    .font(.system(size: iconSize, weight: .light))
+                    .foregroundStyle(.tint)
+                    .accessibilityHidden(true)
+                VStack(spacing: 8) {
+                    Text(state.page.title)
+                        .font(.system(size: state.page == .welcome ? 28 : 24, weight: .bold))
+                        .accessibilityAddTraits(.isHeader)
+                    explanation
+                        .font(.system(size: 14))
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                controls
             }
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(.headline)
-                content()
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, state.page == .tryIt ? 36 : 56)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .id(state.page)
+            .transition(.opacity)
+
+            footer
+        }
+        .padding(.top, 28) // the title bar, which the content runs under
+        .frame(width: Self.size.width, height: Self.size.height)
+    }
+
+    private var iconSize: CGFloat {
+        switch state.page {
+        case .welcome: 76
+        case .accessibility, .openRouterKey: 52
+        case .tryIt: 36
+        }
+    }
+
+    // MARK: Pages
+
+    @ViewBuilder private var explanation: some View {
+        switch state.page {
+        case .welcome:
+            Text("Select text in any app, press a shortcut, and get it back transformed.")
+        case .accessibility:
+            Text("Quick Transform reads the selected text, and pastes the result back, through macOS Accessibility. Nothing is monitored outside a run.")
+        case .openRouterKey:
+            Text("Optional. The starter commands run on device with Apple Intelligence. Add a key to use OpenRouter models; text sent there leaves this Mac.")
+        case .tryIt:
+            tryItExplanation
+        }
+    }
+
+    @ViewBuilder private var controls: some View {
+        switch state.page {
+        case .welcome: EmptyView()
+        case .accessibility: accessibilityControls
+        case .openRouterKey: keyControls
+        case .tryIt: OnboardingTryIt()
+        }
+    }
+
+    @ViewBuilder private var accessibilityControls: some View {
+        if model.accessibilityGranted {
+            doneLabel("Access allowed")
+        } else {
+            HStack(spacing: 10) {
+                Button("Open System Settings") {
+                    Permissions.requestAccessibility()
+                    Permissions.openAccessibilitySettings()
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                ProgressView().controlSize(.small)
+                Text("Waiting for access…").foregroundStyle(.secondary)
             }
         }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Step \(n): \(title)\(done ? ", done" : "")")
+    }
+
+    @ViewBuilder private var keyControls: some View {
+        if model.hasOpenRouterKey {
+            doneLabel("Key saved")
+        } else {
+            VStack(spacing: 8) {
+                SecureField("OpenRouter key", text: $key, prompt: Text("sk-or-…"))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.leading)
+                    .frame(width: 320)
+                    .onChange(of: key) { keyError = nil }
+                Text(keyError ?? "Kept in your Keychain. You can add it later in Settings.")
+                    .font(.callout)
+                    .foregroundStyle(keyError == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
+            }
+        }
+    }
+
+    @ViewBuilder private var tryItExplanation: some View {
+        if let combo = model.store.commands.filter(\.enabled).compactMap(\.shortcut).first {
+            let commands = model.store.config.groups[combo] ?? []
+            VStack(spacing: 6) {
+                HStack(spacing: 6) {
+                    Text("With this text selected, press")
+                    KeycapsView(combo: combo)
+                    if combo.modifiers == .hyper { Text("(✦ is ⌃⌥⇧⌘)").foregroundStyle(.secondary) }
+                }
+                if commands.count > 1 {
+                    Text("Then pick a command by its number, or with ↑ ↓ and Return.")
+                } else if let command = commands.first {
+                    Text("It runs “\(command.name)”.")
+                }
+            }
+        } else {
+            Text("Give a command a shortcut in Edit Commands, then select text and press it.")
+        }
+    }
+
+    private func doneLabel(_ text: String) -> some View {
+        Label {
+            Text(text).fontWeight(.medium)
+        } icon: {
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+        }
+        .font(.system(size: 14))
+    }
+
+    // MARK: Footer
+
+    private var footer: some View {
+        ZStack {
+            HStack(spacing: 7) {
+                ForEach(OnboardingPage.allCases, id: \.self) { page in
+                    Circle()
+                        .fill(page == state.page ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                        .frame(width: 7, height: 7)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Page \(state.page.rawValue + 1) of \(OnboardingPage.allCases.count)")
+
+            HStack(spacing: 8) {
+                if state.page.next == nil {
+                    Button("Open Settings") { model.windows.showSettings(.providers) }
+                } else {
+                    Button("Skip Setup", action: finish)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                if let previous = state.page.previous {
+                    Button("Back") { go(to: previous) }
+                }
+                forwardButton
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 14)
+        .padding(.bottom, 18)
+    }
+
+    @ViewBuilder private var forwardButton: some View {
+        switch state.page {
+        case .welcome:
+            primary("Get Started", action: advance)
+        case .accessibility:
+            if model.accessibilityGranted { primary("Continue", action: advance) }
+            else { Button("Not Now", action: advance) }
+        case .openRouterKey:
+            if model.hasOpenRouterKey { primary("Continue", action: advance) }
+            else if trimmedKey.isEmpty { Button("Not Now", action: advance) }
+            else { primary("Save and Continue", action: saveKey) }
+        case .tryIt:
+            primary("Done", action: finish)
+        }
+    }
+
+    private func primary(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
+    }
+
+    // MARK: Actions
+
+    private var trimmedKey: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    private func saveKey() {
+        model.saveOpenRouterKey(trimmedKey)
+        guard model.hasOpenRouterKey else {
+            keyError = "The key couldn't be saved in the Keychain."
+            return
+        }
+        key = ""
+        advance()
+    }
+
+    private func advance() {
+        if let next = state.page.next { go(to: next) }
+    }
+
+    private func go(to page: OnboardingPage) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) { state.page = page }
+    }
+
+    /// Skipping counts as done: the wizard doesn't come back at the next launch.
+    private func finish() {
+        UserDefaults.standard.set(true, forKey: "onboardingDone")
+        close()
     }
 }

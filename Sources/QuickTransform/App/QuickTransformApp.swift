@@ -52,7 +52,7 @@ struct MenuBarContent: View {
 
     var body: some View {
         if !model.accessibilityGranted {
-            Button("Grant Accessibility Access…") { model.windows.showOnboarding() }
+            Button("Grant Accessibility Access…") { model.windows.showOnboarding(at: .accessibility) }
             Divider()
         }
         if model.coordinator.isRunning {

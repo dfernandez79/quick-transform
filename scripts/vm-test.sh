@@ -7,7 +7,7 @@
 #   probe     one TextEdit replace, to check the setup (default: run)
 #   --window  show the VM window, to watch the run
 #   --keep    don't delete the clone afterwards
-#   --only    comma-separated target names, "chooser", "cancel" or "scripts"
+#   --only    comma-separated target names, "chooser", "cancel", "scripts" or "scripts-ui"
 #   --no-build, --results: to split the matrix over two VMs at a time (the most
 #             macOS allows): build once, then give each run its own folder.
 # Results land in build/results/ (results.md, results.json, harness.log), or

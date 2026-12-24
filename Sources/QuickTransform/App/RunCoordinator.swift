@@ -25,6 +25,7 @@ final class RunCoordinator {
     @ObservationIgnored private(set) lazy var chooser = ChooserPanel()
     @ObservationIgnored let interceptor = KeyInterceptor()
     @ObservationIgnored var onOpenLog: (UUID?) -> Void = { _ in }
+    @ObservationIgnored var onReview: (UUID) -> Void = { _ in }
 
     @ObservationIgnored private var machine = RunMachine()
     @ObservationIgnored private var chooserMachine: ChooserMachine?
@@ -38,6 +39,8 @@ final class RunCoordinator {
     /// Text dropped on a command, which replaces reading the selection.
     @ObservationIgnored private var droppedText: String?
     @ObservationIgnored private var pendingNotice: String?
+    /// The script that stopped the run because it needs approval.
+    @ObservationIgnored private var waitingForApproval: UUID?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var captureTask: Task<Void, Never>?
     @ObservationIgnored private var runTask: Task<Void, Never>?
@@ -55,6 +58,11 @@ final class RunCoordinator {
         pill.model.onCancel = { [weak self] in self?.cancel() }
         pill.model.onDismiss = { [weak self] in self?.dismissError() }
         pill.model.onRetry = { [weak self] in self?.retry() }
+        pill.model.onReview = { [weak self] in
+            guard let self, let id = self.waitingForApproval else { return }
+            self.dismissError()
+            self.onReview(id)
+        }
         pill.model.onLog = { [weak self] id in self?.onOpenLog(id) }
         pill.model.onCopyLast = { [weak self] in _ = self?.copyLastResult() }
         return pill
@@ -130,6 +138,7 @@ final class RunCoordinator {
             return
         }
         generation += 1
+        waitingForApproval = nil
         group = commands
         command = commands.count == 1 ? commands[0] : nil
         captured = nil
@@ -295,7 +304,8 @@ final class RunCoordinator {
                 case .copied: pill.showSuccess("Copied to clipboard", thumbnail: lastThumbnail())
                 case .copiedFallback: pill.showNotice(pendingNotice ?? "Result copied to clipboard.")
                 }
-            case .showError(let message): pill.showError(message, recordID: record?.id)
+            case .showError(let message):
+                if waitingForApproval != nil { pill.showNeedsApproval(message) } else { pill.showError(message, recordID: record?.id) }
             case .hidePill: pill.hide()
             case .pulseBusy: pill.pulseBusy()
             }
@@ -333,6 +343,7 @@ final class RunCoordinator {
 
     private func startRun() {
         guard let command else { return }
+        waitingForApproval = nil
         let gen = generation
         let settings = store.settings
         var rec = newRecord(for: command)
@@ -401,6 +412,7 @@ final class RunCoordinator {
                 self.record?.errorMessage = message
                 self.record?.errorDetail = String(describing: error)
                 self.finishRecord()
+                if case CommandError.needsApproval(let id, _) = error { self.waitingForApproval = id }
                 log.error("Run failed: \(message, privacy: .public)")
                 let event: RunEvent = self.machine.phase == .finishing ? .outputFailed(message) : .runFailed(message)
                 self.apply(self.machine.handle(event))

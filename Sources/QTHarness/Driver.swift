@@ -15,7 +15,7 @@ enum Driver {
     static let hyper: CGEventFlags = [.maskControl, .maskAlternate, .maskShift, .maskCommand]
 
     enum Key: CGKeyCode {
-        case a = 0, c = 8, v = 9, z = 6, n = 45
+        case a = 0, c = 8, v = 9, w = 13, z = 6, n = 45
         case backslash = 42, quote = 39
         case digit1 = 18, digit2 = 19, digit3 = 20
         case delete = 51, returnKey = 36, escape = 53
@@ -233,6 +233,14 @@ enum Driver {
         return (w as! AXUIElement)
     }
 
+    /// Whether an app is in front with an element of this role focused. Asks the app,
+    /// because NSWorkspace can be late for one that isn't in the Dock.
+    static func appHasFocus(_ bundleID: String, on role: String) -> Bool {
+        guard let app = appElement(bundleID), attr(app, kAXFrontmostAttribute) as? Bool == true,
+              let focused = attr(app, kAXFocusedUIElementAttribute), CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
+        return string(focused as! AXUIElement, kAXRoleAttribute) == role
+    }
+
     static func focusedRole() -> String? { focused().flatMap { string($0, kAXRoleAttribute) } }
 
     /// Breadth-first search, bounded so a huge web page can't hang the run.
@@ -283,6 +291,59 @@ enum Driver {
             found.append((label ?? "", x, x, el))
         }
         return found.map { ($0.label, CGPoint(x: ($0.first + $0.last) / 2, y: pill.midY)) }
+    }
+
+    /// Asks for a screenshot, `<name>.png` in the results. The harness can't take one
+    /// itself without another permission, so a loop outside it answers the request.
+    /// Without that loop nothing happens.
+    static func screenshot(_ name: String) {
+        guard FileManager.default.fileExists(atPath: outDir.path + "/shots.on") else { return }
+        pause(ms: 600) // animations
+        let request = outDir.appendingPathComponent("\(name).want")
+        try? Data().write(to: request)
+        wait(8) { !FileManager.default.fileExists(atPath: request.path) }
+    }
+
+    /// Quick Transform's window with this title, once it is open.
+    static func appWindow(_ title: String, timeout: Double = 5) -> AXUIElement? {
+        var found: AXUIElement?
+        wait(timeout) {
+            guard let app = appElement("app.quicktransform") else { return false }
+            found = (attr(app, kAXWindowsAttribute) as? [AXUIElement])?.first { string($0, kAXTitleAttribute) == title }
+            return found != nil
+        }
+        return found
+    }
+
+    /// An element by role and by its title or description, once it is there.
+    static func find(_ role: String, _ label: String, in root: AXUIElement, timeout: Double = 5) -> AXUIElement? {
+        var found: AXUIElement?
+        wait(timeout) {
+            found = find(in: root) { el in
+                string(el, kAXRoleAttribute) == role
+                    && [kAXTitleAttribute, kAXDescriptionAttribute].contains { string(el, $0) == label }
+            }
+            return found != nil
+        }
+        return found
+    }
+
+    @discardableResult
+    static func perform(_ el: AXUIElement?) -> Bool {
+        el.map { AXUIElementPerformAction($0, kAXPressAction as CFString) == .success } ?? false
+    }
+
+    /// Chooses an item of Quick Transform's menu bar menu.
+    static func chooseMenuItem(_ title: String) -> Bool {
+        guard let app = appElement("app.quicktransform"), let bar = attr(app, "AXExtrasMenuBar"),
+              let item = children(bar as! AXUIElement).first else { return false }
+        // Returns an error although it works: the menu keeps the app busy.
+        AXUIElementSetMessagingTimeout(item, 0.5)
+        perform(item)
+        guard let entry = find(kAXMenuItemRole, title, in: item) else { return false }
+        AXUIElementSetMessagingTimeout(entry, 0.5)
+        perform(entry)
+        return true
     }
 
     /// Center of an element in global top-left coordinates (what CGEvent uses).

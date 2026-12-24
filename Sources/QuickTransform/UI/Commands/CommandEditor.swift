@@ -4,7 +4,7 @@ import SwiftUI
 /// One command (design §3.6): what identifies it at the top, the rest in tabs.
 struct CommandEditor: View {
     enum Tab: String, CaseIterable {
-        case prompt = "Prompt", model = "Model", behavior = "Behavior"
+        case transformation = "Transformation", behavior = "Behavior"
     }
 
     @Environment(AppModel.self) private var model
@@ -17,12 +17,8 @@ struct CommandEditor: View {
             set: { model.store.updateCommand($0) })
     }
 
-    private var prompt: Binding<PromptAction>? {
-        guard command.wrappedValue.action.prompt != nil else { return nil }
-        return Binding(
-            get: { command.wrappedValue.action.prompt ?? PromptAction(provider: .appleOnDevice) },
-            set: { command.wrappedValue.action = .prompt($0) })
-    }
+    /// What the engine says about the script, a moment after typing stops.
+    @State private var scriptError: ScriptError?
 
     var body: some View {
         let issues = CommandValidator.validate(command.wrappedValue, hasOpenRouterKey: model.hasOpenRouterKey)
@@ -38,24 +34,43 @@ struct CommandEditor: View {
                 }
                 IssueList(issues: issues.filter { $0 == .emptyName })
                 shortcutRow
-                if prompt != nil {
-                    TabPicker(tab: $tab, flagged: flagged(issues))
-                        .padding(.top, 12) // reads as one group with the content below
-                }
+                if needsApproval { approvalRow }
+                TabPicker(tab: $tab, flagged: flagged(issues))
+                    .padding(.top, 12) // reads as one group with the content below
             }
             .padding(.horizontal, 20)
 
-            if let prompt {
-                let shown = issues.filter { $0.tab == tab }
-                switch tab {
-                case .prompt: CommandPromptTab(prompt: prompt, issues: shown).padding(EdgeInsets(top: 12, leading: 20, bottom: 16, trailing: 20))
-                case .model: CommandModelTab(prompt: prompt, issues: shown)
-                case .behavior: CommandBehaviorTab(command: command, prompt: prompt, issues: shown)
-                }
-            } else {
-                ContentUnavailableView("Edit scripts in config.json", systemImage: "curlybraces")
+            let shown = issues.filter { $0.tab == tab }
+            switch tab {
+            case .transformation:
+                TransformationTab(action: command.action, issues: shown, scriptError: scriptError, needsApproval: needsApproval)
+                    .padding(EdgeInsets(top: 12, leading: 20, bottom: 16, trailing: 20))
+            case .behavior:
+                BehaviorTab(command: command, issues: shown)
             }
         }
+        .task(id: command.wrappedValue.action.script?.script) {
+            guard let script = command.wrappedValue.action.script?.script else { return scriptError = nil }
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            let error = await ScriptEngine.check(script)
+            if !Task.isCancelled { scriptError = error }
+        }
+    }
+
+    private var needsApproval: Bool {
+        command.wrappedValue.action.script.map { !model.store.isApproved($0) } ?? false
+    }
+
+    private var approvalRow: some View {
+        HStack(spacing: 8) {
+            Label("This script needs your approval to run on this Mac.", systemImage: "hand.raised.fill").foregroundStyle(.orange)
+            Spacer()
+            Button("Review…") { model.windows.showReview(commandID) }
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 38)
+        .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var shortcutRow: some View {
@@ -76,9 +91,11 @@ struct CommandEditor: View {
     }
 
     private func flagged(_ issues: [ValidationIssue]) -> Set<Tab> {
-        // An unfinished OpenRouter setup is explained in the Model tab; no dot for it.
+        // An unfinished OpenRouter setup is explained in the Transformation tab; no dot for it.
         var tabs = Set(issues.filter { $0 != .missingModel && $0 != .missingOpenRouterKey }.compactMap(\.tab))
-        if prompt?.wrappedValue.provider == .appleOnDevice, AppleFMProvider.availabilityReason() != .ready { tabs.insert(.model) }
+        if scriptError != nil { tabs.insert(.transformation) }
+        if command.wrappedValue.action.prompt?.provider == .appleOnDevice,
+           AppleFMProvider.availabilityReason() != .ready { tabs.insert(.transformation) }
         return tabs
     }
 }
@@ -87,9 +104,8 @@ private extension ValidationIssue {
     /// The tab that can fix it. Nil for the ones shown at the top.
     var tab: CommandEditor.Tab? {
         switch self {
-        case .unknownPlaceholder: .prompt
-        case .imageOnDevice, .missingModel, .missingOpenRouterKey: .model
-        case .invalidTimeout: .behavior
+        case .unknownPlaceholder, .imageOnDevice, .missingModel, .missingOpenRouterKey, .permissionOff: .transformation
+        case .invalidTimeout, .invalidHost: .behavior
         case .emptyName: nil
         }
     }
@@ -190,102 +206,186 @@ private struct IssueList: View {
     }
 }
 
-private struct CommandPromptTab: View {
-    @Binding var prompt: PromptAction
+/// What does the work, and its settings.
+private struct TransformationTab: View {
+    @Environment(AppModel.self) private var model
+    @Binding var action: Action
     let issues: [ValidationIssue]
+    let scriptError: ScriptError?
+    let needsApproval: Bool
+    /// What the menu switched away from, so trying the other kind loses nothing.
+    @State private var lastPrompt: PromptAction?
+    @State private var lastScript: ScriptAction?
+    @State private var showingModels = false
     @State private var inserter = PromptInserter()
 
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 10)
-        VStack(alignment: .leading, spacing: 10) {
-            PromptTextView(text: $prompt.prompt, inserter: inserter)
-                .background(Color(nsColor: .textBackgroundColor), in: shape)
-                .clipShape(shape)
-                .overlay { shape.strokeBorder(.separator) }
-            IssueList(issues: issues)
-            HStack(alignment: .firstTextBaseline) {
-                if !TemplateRenderer.placeholders(in: prompt.prompt).contains(.selection) {
-                    Text("The selected text is added at the end.").foregroundStyle(.secondary)
-                }
-                Spacer()
-                Menu("Insert Placeholder…") {
-                    ForEach(Placeholder.allCases, id: \.self) { p in
-                        Button("\(p.label)  \(p.token)") { inserter.insert(p.token) }
-                    }
-                }
-                .fixedSize()
+    private enum Engine: Hashable { case model(ProviderID), javaScript }
+
+    private var engine: Binding<Engine> {
+        Binding {
+            switch action {
+            case .prompt(let prompt): .model(prompt.provider)
+            case .script: .javaScript
+            }
+        } set: { engine in
+            switch (engine, action) {
+            case (.model(let provider), .prompt(var prompt)):
+                prompt.provider = provider
+                action = .prompt(prompt)
+            case (.model(let provider), .script(let script)):
+                lastScript = script
+                var prompt = lastPrompt ?? PromptAction(provider: provider)
+                prompt.provider = provider
+                action = .prompt(prompt)
+            case (.javaScript, .prompt(let prompt)):
+                lastPrompt = prompt
+                action = .script(lastScript ?? ScriptAction())
+            case (.javaScript, .script):
+                break
             }
         }
     }
-}
-
-private struct CommandModelTab: View {
-    @Environment(AppModel.self) private var model
-    @Binding var prompt: PromptAction
-    let issues: [ValidationIssue]
-    @State private var showingModels = false
 
     var body: some View {
-        Form {
-            Section {
-                Picker("Provider", selection: $prompt.provider) {
-                    Text("Apple, on device").tag(ProviderID.appleOnDevice)
-                    Text("OpenRouter").tag(ProviderID.openRouter)
-                }
-                if prompt.provider == .openRouter {
-                    LabeledContent("Model") {
-                        HStack {
-                            TextField("Model", text: $prompt.model, prompt: Text("vendor/model"))
-                                .labelsHidden()
-                            Button("Browse…") { showingModels = true }
-                                .popover(isPresented: $showingModels, arrowEdge: .bottom) {
-                                    ModelPicker(kind: prompt.resultKind, selection: $prompt.model, isPresented: $showingModels)
-                                        .environment(model)
-                                }
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(spacing: 0) {
+                row("Transform with") {
+                    Picker("Transform with", selection: engine) {
+                        Section("AI model") {
+                            Text("Apple, on device").tag(Engine.model(.appleOnDevice))
+                            Text("OpenRouter").tag(Engine.model(.openRouter))
+                        }
+                        Section("Code") {
+                            Text("JavaScript").tag(Engine.javaScript)
                         }
                     }
-                    Picker("Reasoning effort", selection: $prompt.effort) {
-                        Text("Model default").tag(ReasoningEffort?.none)
-                        ForEach(ReasoningEffort.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(ReasoningEffort?.some($0)) }
-                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    // Switching away and back must not count as writing the script here.
+                    .disabled(needsApproval)
                 }
-            } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    if prompt.provider == .openRouter {
-                        Label("Text is sent to OpenRouter.", systemImage: "network")
-                    } else if case .unavailable(let reason) = AppleFMProvider.availabilityReason() {
-                        Label(reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                    } else {
-                        Label("Text stays on this Mac.", systemImage: "lock.laptopcomputer")
-                    }
-                    IssueList(issues: issues)
-                }
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                if let prompt, prompt.wrappedValue.provider == .openRouter { openRouterRows(prompt) }
+            }
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
+
+            if let prompt {
+                privacyNote(prompt.wrappedValue)
+                IssueList(issues: issues)
+                PlainTextView(text: prompt.prompt, kind: .prompt, inserter: inserter)
+                    .editorBox()
+                promptFooter(prompt.wrappedValue)
+            } else if let script {
+                IssueList(issues: issues)
+                ScriptEditor(script: script, error: scriptError)
             }
         }
-        .formStyle(.grouped)
+    }
+
+    private var prompt: Binding<PromptAction>? {
+        guard let current = action.prompt else { return nil }
+        return Binding(get: { action.prompt ?? current }, set: { action = .prompt($0) })
+    }
+
+    private var script: Binding<ScriptAction>? {
+        guard let current = action.script else { return nil }
+        return Binding(get: { action.script ?? current }, set: { action = .script($0) })
+    }
+
+    private func row(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+            Spacer()
+            content()
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 38)
+    }
+
+    @ViewBuilder private func openRouterRows(_ prompt: Binding<PromptAction>) -> some View {
+        Divider().padding(.horizontal, 12)
+        row("Model") {
+            TextField("Model", text: prompt.model, prompt: Text("vendor/model"))
+                .textFieldStyle(.roundedBorder)
+                .labelsHidden()
+                .frame(maxWidth: 280)
+            Button("Browse…") { showingModels = true }
+                .popover(isPresented: $showingModels, arrowEdge: .bottom) {
+                    ModelPicker(kind: prompt.wrappedValue.resultKind, selection: prompt.model, isPresented: $showingModels)
+                        .environment(model)
+                }
+        }
+        Divider().padding(.horizontal, 12)
+        row("Reasoning effort") {
+            Picker("Reasoning effort", selection: prompt.effort) {
+                Text("Model default").tag(ReasoningEffort?.none)
+                ForEach(ReasoningEffort.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(ReasoningEffort?.some($0)) }
+            }
+            .labelsHidden()
+            .fixedSize()
+        }
+    }
+
+    @ViewBuilder private func privacyNote(_ prompt: PromptAction) -> some View {
+        Group {
+            if prompt.provider == .openRouter {
+                Label("Text is sent to OpenRouter.", systemImage: "network")
+            } else if case .unavailable(let reason) = AppleFMProvider.availabilityReason() {
+                Label(reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+            } else {
+                Label("Text stays on this Mac.", systemImage: "lock.laptopcomputer")
+            }
+        }
+        .foregroundStyle(.secondary)
+    }
+
+    private func promptFooter(_ prompt: PromptAction) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            if !TemplateRenderer.placeholders(in: prompt.prompt).contains(.selection) {
+                Text("The selected text is added at the end.").foregroundStyle(.secondary)
+            }
+            Spacer()
+            Menu("Insert Placeholder…") {
+                ForEach(Placeholder.allCases, id: \.self) { p in
+                    Button("\(p.label)  \(p.token)") { inserter.insert(p.token) }
+                }
+            }
+            .fixedSize()
+        }
     }
 }
 
-private struct CommandBehaviorTab: View {
+private struct BehaviorTab: View {
     @Binding var command: Command
-    @Binding var prompt: PromptAction
     let issues: [ValidationIssue]
+
+    private var prompt: Binding<PromptAction>? {
+        guard let current = command.action.prompt else { return nil }
+        return Binding(get: { command.action.prompt ?? current }, set: { command.action = .prompt($0) })
+    }
+
+    private var script: Binding<ScriptAction>? {
+        guard let current = command.action.script else { return nil }
+        return Binding(get: { command.action.script ?? current }, set: { command.action = .script($0) })
+    }
 
     var body: some View {
         Form {
             Section {
-                Picker("Result", selection: $prompt.resultKind) {
-                    Text("Text").tag(ResultKind.text)
-                    Text("Image").tag(ResultKind.image)
+                if let prompt {
+                    Picker("Result", selection: prompt.resultKind) {
+                        Text("Text").tag(ResultKind.text)
+                        Text("Image").tag(ResultKind.image)
+                    }
                 }
-                if prompt.resultKind == .image {
+                if prompt?.wrappedValue.resultKind == .image {
                     LabeledContent("Send it to", value: "Clipboard, always for images")
                 } else {
-                    Picker("Send it to", selection: $command.output) {
+                    Picker(selection: $command.output) {
                         Text("Replace selection").tag(OutputMode.replace)
                         Text("Copy to clipboard").tag(OutputMode.clipboard)
+                    } label: {
+                        Text(prompt == nil ? "Send text to" : "Send it to")
+                        if prompt == nil { Text("Anything else goes to the clipboard.") }
                     }
                 }
                 Picker("When nothing is selected", selection: $command.emptySelection) {
@@ -304,12 +404,13 @@ private struct CommandBehaviorTab: View {
                 }
                 IssueList(issues: issues)
             }
-            if prompt.resultKind == .text {
+            if let prompt, prompt.wrappedValue.resultKind == .text {
                 Section("Clean up the answer") {
-                    Toggle("Trim whitespace", isOn: $prompt.postProcess.trim)
-                    Toggle("Match the selection’s last line break", isOn: $prompt.postProcess.matchTrailingNewline)
+                    Toggle("Trim whitespace", isOn: prompt.postProcess.trim)
+                    Toggle("Match the selection’s last line break", isOn: prompt.postProcess.matchTrailingNewline)
                 }
             }
+            if let script { ScriptPermissions(script: script) }
         }
         .formStyle(.grouped)
     }

@@ -9,6 +9,8 @@ enum PillState: Equatable {
     case success(String)
     case notice(String)
     case error(String, recordID: UUID?)
+    /// A script that this Mac hasn't approved.
+    case needsApproval(String)
 }
 
 @MainActor
@@ -29,6 +31,7 @@ final class PillModel {
     var onRetry: () -> Void = {}
     var onDismiss: () -> Void = {}
     var onLog: (UUID?) -> Void = { _ in }
+    var onReview: () -> Void = {}
     var onCopyLast: () -> Void = {}
     var onResize: () -> Void = {}
 }
@@ -104,6 +107,11 @@ final class PillController {
         model.thumbnail = nil
         set(.error(message, recordID: recordID))
         animateErrorGlow()
+    }
+
+    func showNeedsApproval(_ message: String) {
+        model.thumbnail = nil
+        set(.needsApproval(message))
     }
 
     /// The light fades in, then settles a bit dimmer while the error stays.
@@ -283,6 +291,7 @@ struct PillView: View {
         case .success: 2
         case .notice: 3
         case .error: 4
+        case .needsApproval: 5
         }
     }
 
@@ -410,6 +419,17 @@ struct PillView: View {
                 Group {
                     Button("Log") { model.onLog(recordID) }
                     Button("Retry", action: model.onRetry)
+                    Button("Dismiss", action: model.onDismiss)
+                }
+                .buttonStyle(PillButtonStyle())
+                .fixedSize()
+            }
+        case .needsApproval(let message):
+            HStack(spacing: 8) {
+                Image(systemName: "hand.raised.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                MessageText(message)
+                Group {
+                    Button("Review", action: model.onReview)
                     Button("Dismiss", action: model.onDismiss)
                 }
                 .buttonStyle(PillButtonStyle())

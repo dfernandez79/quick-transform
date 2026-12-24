@@ -1,0 +1,211 @@
+import Foundation
+
+/// Just enough JavaScript to color a script and to see which names it uses.
+/// The engine is what decides if a script is right.
+public enum ScriptSyntax {
+    public enum Kind: Sendable, Equatable { case keyword, string, number, comment, regex }
+
+    public struct Token: Sendable, Equatable {
+        public var kind: Kind
+        /// In UTF-16 units, as text views count.
+        public var range: NSRange
+    }
+
+    private static let keywords: Set<String> = [
+        "async", "await", "break", "case", "catch", "class", "const", "continue", "default", "delete", "do", "else", "export",
+        "extends", "false", "finally", "for", "function", "if", "import", "in", "instanceof", "let", "new", "null", "of",
+        "return", "static", "super", "switch", "this", "throw", "true", "try", "typeof", "undefined", "var", "void", "while", "yield",
+    ]
+
+    public static func tokens(_ script: String) -> [Token] {
+        var scanner = Scanner(Array(script.utf16))
+        scanner.scanCode(untilBrace: false)
+        return scanner.tokens
+    }
+
+    /// The names of `input` and `tools` the script uses: "input.url", "tools.shell".
+    /// It follows the names the default function gives its parameters, and
+    /// destructuring. A script can hide a name from this, but not from the engine.
+    public static func usedNames(_ script: String) -> Set<String> {
+        let code = codeOnly(script)
+        var names: Set<String> = []
+        var objects = [("input", "input"), ("tools", "tools")]
+
+        func addDestructured(_ pattern: Substring, of object: String) {
+            for part in pattern.dropFirst().dropLast().split(separator: ",") {
+                let name = part.prefix { $0 != ":" && $0 != "=" }.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !name.isEmpty, !name.hasPrefix(".") { names.insert("\(object).\(name)") }
+            }
+        }
+
+        let parameters = /export\s+default\s+(?:async\s*)?(?:function\s*[\w$]*\s*)?\(?\s*(\{[^{}]*\}|[\w$]+)(?:\s*,\s*(\{[^{}]*\}|[\w$]+))?/
+        if let match = code.firstMatch(of: parameters) {
+            for (parameter, object) in [(match.output.1, "input"), (match.output.2 ?? "", "tools")] where !parameter.isEmpty {
+                if parameter.hasPrefix("{") { addDestructured(parameter, of: object) } else { objects.append((String(parameter), object)) }
+            }
+        }
+        for match in code.matches(of: /(\{[^{}]*\})\s*=\s*([\w$]+)/) {
+            for (name, object) in objects where match.output.2 == name { addDestructured(match.output.1, of: object) }
+        }
+        for match in code.matches(of: /([\w$]+)\s*\??\.\s*([\w$]+)/) {
+            for (name, object) in objects where match.output.1 == name { names.insert("\(object).\(match.output.2)") }
+        }
+        return names
+    }
+
+    /// The permissions behind the names the script uses.
+    public static func usedPermissions(_ script: String) -> Set<Permission> {
+        let names = usedNames(script)
+        return Set(Permission.allCases.filter { !names.isDisjoint(with: $0.names) })
+    }
+
+    /// Characters that can make code look different from what it does. A person who
+    /// reviews a script must know about them.
+    public static func hasHiddenCharacters(_ script: String) -> Bool {
+        script.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x200B, 0x200E, 0x200F, 0x202A...0x202E, 0x2060...0x2069, 0xFEFF, 0xE0000...0xE007F: true
+            default: false
+            }
+        }
+    }
+
+    /// The script with blanks in place of its strings and comments.
+    private static func codeOnly(_ script: String) -> String {
+        var units = Array(script.utf16)
+        for token in tokens(script) where token.kind != .keyword && token.kind != .number {
+            for i in token.range.location..<NSMaxRange(token.range) { units[i] = 0x20 }
+        }
+        return String(decoding: units, as: UTF16.self)
+    }
+
+    private struct Scanner {
+        let text: [UInt16]
+        var i = 0
+        var tokens: [Token] = []
+        /// Whether a slash here starts a regular expression instead of dividing.
+        var regexAllowed = true
+        /// Templates inside templates call back into the scanner.
+        var depth = 0
+
+        init(_ text: [UInt16]) { self.text = text }
+
+        static func unit(_ c: Unicode.Scalar) -> UInt16 { UInt16(c.value) }
+        func at(_ index: Int, _ c: Unicode.Scalar) -> Bool { index < text.count && text[index] == Self.unit(c) }
+        static func isDigit(_ c: UInt16) -> Bool { (48...57).contains(c) }
+        static func isWord(_ c: UInt16) -> Bool {
+            isDigit(c) || (65...90).contains(c) || (97...122).contains(c) || c == 95 || c == 36 || c > 127
+        }
+
+        mutating func add(_ kind: Kind, from start: Int) {
+            i = min(i, text.count)
+            tokens.append(Token(kind: kind, range: NSRange(location: start, length: i - start)))
+        }
+
+        /// Stops after the closing brace of a `${…}` when asked to.
+        mutating func scanCode(untilBrace: Bool) {
+            var braces = 0
+            while i < text.count {
+                let c = text[i], start = i
+                if at(i, "/"), at(i + 1, "/") {
+                    while i < text.count, text[i] != 10 { i += 1 }
+                    add(.comment, from: start)
+                } else if at(i, "/"), at(i + 1, "*") {
+                    i += 2
+                    while i < text.count, !(at(i, "*") && at(i + 1, "/")) { i += 1 }
+                    i += 2
+                    add(.comment, from: start)
+                } else if at(i, "/"), regexAllowed {
+                    scanRegex()
+                } else if at(i, "\"") || at(i, "'") {
+                    i += 1
+                    while i < text.count, text[i] != c, text[i] != 10 { i += at(i, "\\") ? 2 : 1 }
+                    i += at(i, "\n") ? 0 : 1
+                    add(.string, from: start)
+                    regexAllowed = false
+                } else if at(i, "`") {
+                    scanTemplate()
+                } else if Self.isDigit(c) {
+                    while i < text.count, Self.isWord(text[i]) || at(i, ".") { i += 1 }
+                    add(.number, from: start)
+                    regexAllowed = false
+                } else if Self.isWord(c) {
+                    while i < text.count, Self.isWord(text[i]) { i += 1 }
+                    let word = String(decoding: text[start..<i], as: UTF16.self)
+                    let isProperty = start > 0 && text[start - 1] == Self.unit(".")
+                    let isKeyword = !isProperty && ScriptSyntax.keywords.contains(word)
+                    if isKeyword { add(.keyword, from: start) }
+                    regexAllowed = isKeyword && !["this", "null", "true", "false", "undefined", "super"].contains(word)
+                } else {
+                    if at(i, "{") { braces += 1 }
+                    if at(i, "}") {
+                        if untilBrace, braces == 0 { i += 1; return }
+                        braces -= 1
+                    }
+                    if ![9, 10, 13, 32].contains(c) { regexAllowed = !(at(i, ")") || at(i, "]") || at(i, "}")) }
+                    i += 1
+                }
+            }
+        }
+
+        mutating func scanRegex() {
+            let start = i
+            var inClass = false
+            i += 1
+            while i < text.count, text[i] != 10 {
+                if at(i, "\\") { i += 2; continue }
+                if at(i, "[") { inClass = true }
+                if at(i, "]") { inClass = false }
+                i += 1
+                if !inClass, text[i - 1] == Self.unit("/") {
+                    while i < text.count, Self.isWord(text[i]) { i += 1 }
+                    break
+                }
+            }
+            add(.regex, from: start)
+            regexAllowed = false
+        }
+
+        /// The code inside `${…}` is code, and the rest is a string.
+        mutating func scanTemplate() {
+            var start = i
+            i += 1
+            while i < text.count, !at(i, "`") {
+                if at(i, "\\") { i += 2; continue }
+                if at(i, "$"), at(i + 1, "{"), depth < 50 {
+                    i += 2
+                    add(.string, from: start)
+                    regexAllowed = true
+                    depth += 1
+                    scanCode(untilBrace: true)
+                    depth -= 1
+                    start = max(start, min(i, text.count) - 1)
+                    continue
+                }
+                i += 1
+            }
+            i += 1
+            add(.string, from: start)
+            regexAllowed = false
+        }
+    }
+}
+
+/// The hosts a script may fetch from.
+public enum ScriptHosts {
+    /// What the user typed, one host per comma, space or line.
+    public static func parse(_ text: String) -> [String] {
+        var seen: Set<String> = []
+        return text.lowercased().split { $0 == "," || $0.isWhitespace }.map(String.init).filter { seen.insert($0).inserted }
+    }
+
+    /// A plain host name: no scheme, port, path or wildcard.
+    public static func isValid(_ host: String) -> Bool {
+        host.wholeMatch(of: /[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9\-]*[A-Za-z0-9])?)*/) != nil
+    }
+
+    /// Exact matches only: a subdomain can belong to someone else.
+    public static func allows(_ host: String, in hosts: [String]) -> Bool {
+        hosts.isEmpty || hosts.contains { $0.caseInsensitiveCompare(host) == .orderedSame }
+    }
+}

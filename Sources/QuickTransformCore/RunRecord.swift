@@ -40,6 +40,8 @@ public struct RunRecord: Codable, Sendable, Identifiable, Equatable {
     /// What a script printed with console.log. On disk only when "Keep full text
     /// in log" is on, since it can hold the text.
     public var console: [String]?
+    /// The tools a script used, in the order of their first use.
+    public var tools: [String]?
     /// Present only when "Keep full text in log" is on.
     public var inputText: String?
     public var outputText: String?

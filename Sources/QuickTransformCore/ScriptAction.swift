@@ -38,6 +38,9 @@ public enum Permission: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// As a script writes them: "input.url", "tools.shell".
+    public var names: [String] { inputNames.map { "input.\($0)" } + toolNames.map { "tools.\($0)" } }
+
     /// Its switch in the Behavior tab.
     public var label: String {
         switch self {

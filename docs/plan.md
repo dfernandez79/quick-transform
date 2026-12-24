@@ -167,11 +167,11 @@ Design §7.3. Core work is test-first.
 
 ## Phase 11: Scripts, editor and approval
 
-- [ ] Two tabs, with the "Transform with" menu, for prompts too.
-- [ ] Code editor: monospaced, syntax colors, no smart quotes, its own undo.
-- [ ] Permission switches, the hosts field, and warnings for names that are switched off.
-- [ ] Approval: the "needs approval" pill with **Review**, and the review window with what changed.
-- [ ] `console.log` and the tools used in the Log window.
+- [x] Two tabs, with the "Transform with" menu, for prompts too.
+- [x] Code editor: monospaced, syntax colors, no smart quotes, its own undo.
+- [x] Permission switches, the hosts field, and warnings for names that are switched off.
+- [x] Approval: the "needs approval" pill with **Review**, and the review window with what changed.
+- [ ] `console.log` and the tools used in the Log window. (The tools are recorded in Phase 12.)
 
 **Exit:** A script can be written, allowed and run without touching JSON. A command copied from another Mac can be reviewed and approved.
 

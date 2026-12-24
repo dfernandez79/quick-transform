@@ -14,7 +14,7 @@ struct EditCommandsView: View {
     @State private var selection: UUID?
     @State private var filter = ""
     /// Kept while moving between commands, to compare the same tab.
-    @State private var tab = CommandEditor.Tab.prompt
+    @State private var tab = CommandEditor.Tab.transformation
     @FocusState private var listFocused: Bool
 
     var body: some View {

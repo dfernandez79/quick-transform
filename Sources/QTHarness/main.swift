@@ -18,7 +18,7 @@ func option(_ name: String) -> String? {
     return args[args.index(after: i)]
 }
 let outDir = URL(fileURLWithPath: option("--out") ?? FileManager.default.temporaryDirectory.appendingPathComponent("qt-results").path)
-/// Comma-separated target names, "chooser", "cancel" or "scripts".
+/// Comma-separated target names, "chooser", "cancel", "scripts" or "scripts-ui".
 let only = option("--only").map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
 
 func log(_ s: String) {
@@ -71,6 +71,11 @@ if command == "probe" {
     exit(r.status == .pass ? 0 : 1)
 }
 
+if let tab = option("--show-tab") {
+    ScriptCases.show(tab: tab)
+    exit(0)
+}
+
 var results: [CaseResult] = []
 @MainActor func record(_ r: CaseResult) {
     results.append(r)
@@ -110,10 +115,11 @@ if only == nil || only!.contains("cancel") {
     Driver.quit("com.apple.TextEdit")
 }
 
-if only == nil || only!.contains("scripts") {
+if only == nil || !only!.isDisjoint(with: ["scripts", "scripts-ui"]) {
     _ = textEdit.prepare(fixtures) // warm-up, as above
     Driver.pause(ms: 3000)
-    for r in ScriptCases(fixtures: fixtures, textEdit: textEdit).all() { record(r) }
+    let cases = ScriptCases(fixtures: fixtures, textEdit: textEdit)
+    for r in only?.contains("scripts-ui") == true ? cases.ui() : cases.all() { record(r) }
     Driver.quit("com.apple.TextEdit")
 }
 

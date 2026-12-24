@@ -2,11 +2,11 @@ import Foundation
 import QuickTransformCore
 
 enum CommandError: LocalizedError {
-    case needsApproval(name: String)
+    case needsApproval(id: UUID, name: String)
 
     var errorDescription: String? {
         switch self {
-        case .needsApproval(let name): "“\(name)” needs your approval to run"
+        case .needsApproval(_, let name): "“\(name)” needs your approval to run"
         }
     }
 }
@@ -34,7 +34,7 @@ final class CommandRunner {
     func run(_ command: Command, input: String) async throws -> RunResult {
         switch command.action {
         case .prompt(let action): try await run(action, input: input)
-        case .script(let action): try await run(action, name: command.displayName, input: input)
+        case .script(let action): try await run(action, of: command, input: input)
         }
     }
 
@@ -46,8 +46,8 @@ final class CommandRunner {
         return .text(PostProcessor.apply(action.postProcess, to: text, originalSelection: input))
     }
 
-    private func run(_ action: ScriptAction, name: String, input: String) async throws -> RunResult {
-        guard store.isApproved(action) else { throw CommandError.needsApproval(name: name) }
+    private func run(_ action: ScriptAction, of command: Command, input: String) async throws -> RunResult {
+        guard store.isApproved(action) else { throw CommandError.needsApproval(id: command.id, name: command.displayName) }
         let values: [String: ScriptValue] = ["selection": .string(input), "date": .string(Date().ISO8601Format())]
         var offInputs: [String: String] = [:], offTools: [String: String] = [:]
         for permission in Permission.allCases {

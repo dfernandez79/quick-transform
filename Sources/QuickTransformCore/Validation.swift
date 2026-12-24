@@ -7,6 +7,9 @@ public enum ValidationIssue: Equatable, Sendable, CustomStringConvertible {
     case missingModel
     case missingOpenRouterKey
     case invalidTimeout
+    /// The script uses something its switches don't allow.
+    case permissionOff(Permission)
+    case invalidHost(String)
 
     public var description: String {
         switch self {
@@ -16,6 +19,8 @@ public enum ValidationIssue: Equatable, Sendable, CustomStringConvertible {
         case .missingModel: "Choose an OpenRouter model."
         case .missingOpenRouterKey: "Add an OpenRouter API key in Settings → Providers."
         case .invalidTimeout: "Timeout must be between 1 and 600 seconds."
+        case .permissionOff(let permission): "The script uses something that is off. Turn on “\(permission.label)” in Behavior."
+        case .invalidHost(let host): "“\(host)” isn't a host name. Write it like api.example.com."
         }
     }
 }
@@ -30,8 +35,12 @@ public enum CommandValidator {
             issues.append(.invalidTimeout)
         }
         switch command.action {
-        case .script:
-            break
+        case .script(let script):
+            let off = ScriptSyntax.usedPermissions(script.script).subtracting(script.permissions)
+            issues += Permission.allCases.filter(off.contains).map { .permissionOff($0) }
+            if script.permissions.contains(.network) {
+                issues += script.hosts.filter { !ScriptHosts.isValid($0) }.map { .invalidHost($0) }
+            }
         case .prompt(let prompt):
             for name in TemplateRenderer.unknownPlaceholders(in: prompt.prompt) {
                 issues.append(.unknownPlaceholder(name))

@@ -252,3 +252,63 @@ struct ScriptApprovalTests {
         #expect(!approvals.isApproved(script))
     }
 }
+
+@Suite("Script syntax")
+struct ScriptSyntaxTests {
+    func tokens(_ script: String) -> [String] {
+        ScriptSyntax.tokens(script).map { "\($0.kind):\((script as NSString).substring(with: $0.range))" }
+    }
+
+    @Test func findsTokens() {
+        #expect(tokens("const a = 'x\\'y' // no 'string'") == ["keyword:const", "string:'x\\'y'", "comment:// no 'string'"])
+        #expect(tokens("a / 2 / b") == ["number:2"])
+        #expect(tokens("return /[/]'/g.test(a)") == ["keyword:return", "regex:/[/]'/g"])
+        #expect(tokens("`a ${ b + '}' } c`") == ["string:`a ${", "string:'}'", "string:} c`"])
+        #expect(tokens("a.default") == [])
+        #expect(tokens("'ñ👩‍👧' 1") == ["string:'ñ👩‍👧'", "number:1"])
+    }
+
+    @Test(arguments: ["'open", "`open ${", "`${`${", "/*", "/", "\"\\", "`\\", "/a\\", "}}}", "${"])
+    func survivesUnfinishedCode(_ script: String) {
+        for token in ScriptSyntax.tokens(script) {
+            #expect(token.range.location >= 0 && NSMaxRange(token.range) <= script.utf16.count)
+        }
+        _ = ScriptSyntax.usedNames(script)
+    }
+
+    @Test(arguments: [
+        ("export default (input, tools) => tools.shell(input.url)", [.shell, .url]),
+        ("export default async function ({ selection, clipboard: c = '' }, { fetch }) {}", [.clipboard, .network]),
+        ("export default function (i, t) { return t?.runCommand('x', i.before) }", [.commands, .surroundingText]),
+        ("export default function (input, tools) { const { generateText } = tools; }", [.models]),
+        ("export default (input) => input.selection + 'input.url' // tools.shell", []),
+        ("export default async input => `${input.app} tools.fetch`", [.app]),
+        ("export default (input) => ({ shell: 1, url: new Map().url })", []),
+    ] as [(String, Set<Permission>)])
+    func findsWhatAScriptUses(_ script: String, _ expected: Set<Permission>) {
+        #expect(ScriptSyntax.usedPermissions(script) == expected)
+    }
+
+    @Test func warnsAboutWhatIsOff() {
+        let action = ScriptAction(script: "export default (input, tools) => tools.fetch(input.url)", permissions: [.network],
+                                  hosts: ["ok.com", "https://no.com"])
+        #expect(CommandValidator.validate(Command(name: "c", action: .script(action)), hasOpenRouterKey: false)
+            == [.permissionOff(.url), .invalidHost("https://no.com")])
+        #expect(CommandValidator.validate(Command(name: "c", action: .script(ScriptAction())), hasOpenRouterKey: false).isEmpty)
+    }
+
+    @Test func hosts() {
+        #expect(ScriptHosts.parse("API.github.com, example.com\nexample.com") == ["api.github.com", "example.com"])
+        for bad in ["", "a b", "https://a.com", "a.com/x", "a.com:80", "*.a.com", ".com", "a..b"] { #expect(!ScriptHosts.isValid(bad)) }
+        #expect(ScriptHosts.isValid("a-b.example.com"))
+        #expect(ScriptHosts.allows("Example.com", in: ["example.com"]))
+        #expect(ScriptHosts.allows("any.com", in: []))
+        #expect(!ScriptHosts.allows("evil-example.com", in: ["example.com"]))
+        #expect(!ScriptHosts.allows("a.example.com", in: ["example.com"]))
+    }
+
+    @Test func hiddenCharacters() {
+        #expect(ScriptSyntax.hasHiddenCharacters("a \u{202E} b"))
+        #expect(!ScriptSyntax.hasHiddenCharacters("const s = 'ñ 日本'"))
+    }
+}

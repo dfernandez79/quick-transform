@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import Foundation
 import QuickTransformCore
 
@@ -76,7 +77,105 @@ struct ScriptCases {
         return r
     }
 
-    func all() -> [CaseResult] { engine() }
+    func all() -> [CaseResult] { engine() + ui() }
+    func ui() -> [CaseResult] { [review(), writtenInTheEditor()] }
+
+    // MARK: Editor and approval
+
+    /// Runs the first command, and says if the word is now in uppercase, with `suffix`.
+    private func runAgain(adding suffix: String = "") -> (record: RunRecord?, replaced: Bool)? {
+        if textEdit.prepare(fixtures) != nil { return nil }
+        guard case .success(let base) = Cases.setUpText() else { return nil }
+        let watcher = RunWatcher()
+        Cases.fireSingle()
+        let record = watcher.newRecord(timeout: 10)
+        Driver.pause(ms: 700)
+        let text = Driver.readAll()?.trimmingCharacters(in: .newlines)
+        return (record, text == Cases.expectedAfterReplace(base) + suffix)
+    }
+
+    /// From the pill of a script that isn't approved, to the review, to a run.
+    func review() -> CaseResult {
+        var r = CaseResult(target: "TextEdit", test: "script: review from the pill, then allow", status: .setupFailed, detail: "")
+        do { try Self.install([Self.command(Self.upper, permissions: [.shell])], approval: .missing) } catch { r.detail = "config: \(error)"; return r }
+        func openReview() -> AXUIElement? {
+            guard runAgain()?.record?.errorMessage?.contains("approval") == true else { r.detail = "the script wasn't stopped"; return nil }
+            Driver.pause(ms: 800) // the pill grows
+            let buttons = Driver.pillButtons()
+            guard buttons.map(\.label) == ["Review", "Dismiss"] else { r.detail = "pill buttons: \(buttons.map(\.label))"; return nil }
+            Driver.click(buttons[0].point)
+            guard let window = Driver.appWindow("Review Script") else { r.detail = "no review window"; return nil }
+            return window
+        }
+        r.status = .fail
+        guard let first = openReview() else { return r }
+        guard Driver.perform(Driver.find(kAXButtonRole, "Don't Allow", in: first)) else { r.detail = "no Don't Allow button"; return r }
+        guard let second = openReview() else { r.detail = "after Don't Allow: " + r.detail; return r }
+        guard Driver.perform(Driver.find(kAXButtonRole, "Allow on This Mac", in: second)) else { r.detail = "no Allow button"; return r }
+        Driver.pause(ms: 500)
+        let last = runAgain()
+        Cases.annotate(&r, last?.record)
+        r.status = last?.replaced == true ? .pass : .fail
+        r.detail = "Don't Allow keeps it stopped; after Allow it \(last?.replaced == true ? "runs" : "DOESN'T RUN: \(last?.record?.errorMessage ?? "no record")")"
+        return r
+    }
+
+    /// A prompt becomes a script in Edit Commands, and runs with no approval.
+    func writtenInTheEditor() -> CaseResult {
+        var r = CaseResult(target: "TextEdit", test: "script: written in Edit Commands", status: .setupFailed, detail: "")
+        Self.setApprovals(ScriptApprovals())
+        let command = HarnessConfig.command("Edited", HarnessConfig.single, order: 0)
+        do { try ConfigFile.default.save(Config(commands: [command])) } catch { r.detail = "config: \(error)"; return r }
+        Driver.pause(ms: 1000)
+        r.status = .fail
+        guard Driver.chooseMenuItem("Edit Commands…"), let window = Driver.appWindow("Edit Commands") else { r.detail = "Edit Commands didn't open"; return r }
+        guard let menu = Driver.find(kAXPopUpButtonRole, "Transform with", in: window) else { r.detail = "no Transform with menu"; return r }
+        AXUIElementSetMessagingTimeout(menu, 0.5)
+        Driver.perform(menu)
+        guard let item = Driver.find(kAXMenuItemRole, "JavaScript", in: menu) else { r.detail = "no JavaScript item"; return r }
+        Driver.perform(item)
+        guard let editor = Driver.find(kAXTextAreaRole, "Script", in: window), let point = Driver.center(editor) else { r.detail = "no script editor"; return r }
+        // macOS brings an app to the front after a person's click in its menu, but not
+        // after an AX press. Opening it again does.
+        _ = Driver.openApp("Quick Transform")
+        Driver.pause(ms: 500)
+        // A click in a window that isn't active yet may only activate it.
+        guard Driver.wait(5, { Driver.click(point); return Driver.appHasFocus("app.quicktransform", on: kAXTextAreaRole) }) else {
+            r.detail = "the editor has no focus (front: \(Driver.frontmostBundleID ?? "nil"))"
+            return r
+        }
+        Driver.cmd(.a)
+        // Not what the template does, so the template can't pass for it.
+        let typed = "export default ({ selection }) => selection.toUpperCase() + '!'"
+        Driver.type(typed)
+        Driver.pause(ms: 1000) // it saves after 300 ms
+        Driver.screenshot("editor-2")
+        let saved = (try? ConfigFile.default.loadOrSeed())?.commands.first?.action.script?.script ?? "not a script"
+        Driver.cmd(.w)
+        let run = runAgain(adding: "!")
+        Cases.annotate(&r, run?.record)
+        r.status = run?.replaced == true && saved == typed ? .pass : .fail
+        r.detail = "\(saved == typed ? "saved" : "SAVED \"\(saved)\""); \(run?.replaced == true ? "ran" : "DIDN'T RUN: \(run?.record?.errorMessage ?? "no record")")"
+        return r
+    }
+
+    /// Not a test: opens Edit Commands on a script that waits for approval, for a
+    /// screenshot. One per VM, because taking it makes macOS ask for permission.
+    static func show(tab: String) {
+        let script = """
+        // Draws the selected text as a diagram.
+        export default async function (input, tools) {
+          const page = await tools.fetch(`https://example.com/${input.windowTitle}`);
+          const png = await tools.shell("mmdc --input -", { stdin: input.selection });
+          return { type: "image/png", data: png.stdout }; // 1 image
+        }
+        """
+        try? install([command(script, permissions: [.url, .network, .shell], hosts: ["example.com"], name: "Diagram")], approval: .missing)
+        guard Driver.chooseMenuItem("Edit Commands…"), let window = Driver.appWindow("Edit Commands") else { return }
+        _ = Driver.openApp("Quick Transform")
+        Driver.perform(Driver.find(kAXRadioButtonRole, tab, in: window))
+        Driver.screenshot("tab-\(tab)")
+    }
 
     // MARK: Engine and approval
 

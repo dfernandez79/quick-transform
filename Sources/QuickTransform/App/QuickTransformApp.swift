@@ -88,6 +88,8 @@ struct MenuBarContent: View {
                 get: { model.coordinator.debugFakeProvider }, set: { model.coordinator.debugFakeProvider = $0 }))
             Toggle("Force provider error", isOn: Binding(
                 get: { model.coordinator.debugForceError }, set: { model.coordinator.debugForceError = $0 }))
+            Divider()
+            Button("Show Welcome Window…") { model.windows.showOnboarding() }
         }
         Divider()
         Button("Quit Quick Transform") { NSApp.terminate(nil) }

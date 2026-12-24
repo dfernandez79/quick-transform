@@ -111,13 +111,6 @@ struct BehaviorPage: View {
 
     var body: some View {
         Form {
-            Picker("Show feedback:", selection: settings.pillPosition) {
-                Text("Top center").tag(PillPosition.topCenter)
-                Text("Near the text").tag(PillPosition.nearCaret)
-                Text("Bottom center").tag(PillPosition.bottomCenter)
-            }
-            .fixedSize()
-            GroupDivider()
             Picker("Read the selection with:", selection: settings.defaultReadMethod) {
                 Text("Accessibility, then ⌘C").tag(ReadMethod.auto)
                 Text("Always ⌘C").tag(ReadMethod.copy)
@@ -157,7 +150,6 @@ struct BehaviorPage: View {
 
 struct AppsPage: View {
     @Environment(AppModel.self) private var model
-    @State private var newBundleID = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -180,30 +172,18 @@ struct AppsPage: View {
             .background(Color(nsColor: .controlBackgroundColor))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
-            HStack {
-                Button("Choose App…") { chooseApp() }
-                Spacer()
-                TextField("Bundle ID", text: $newBundleID, prompt: Text("com.example.App")).labelsHidden().frame(width: 200)
-                    .onSubmit { add(newBundleID) }
-                Button("Add") { add(newBundleID) }.disabled(newBundleID.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
+            Button("Add App…") { addApp() }
             Hint("Clipboard-only apps never get a paste: results go to the clipboard. Terminals are clipboard-only by default, because pasting can run commands.")
         }
     }
 
-    private func add(_ id: String) {
-        let trimmed = id.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-        model.store.update { $0.settings.appOverrides[trimmed] = $0.settings.appOverrides[trimmed] ?? AppOverride() }
-        newBundleID = ""
-    }
-
-    private func chooseApp() {
+    private func addApp() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.application]
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.prompt = "Add"
         guard panel.runModal() == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier else { return }
-        add(id)
+        model.store.update { $0.settings.appOverrides[id] = $0.settings.appOverrides[id] ?? AppOverride() }
     }
 }
 
@@ -218,10 +198,11 @@ private struct OverrideRow: View {
             HStack {
                 Text(appName).fontWeight(.medium)
                 Text(bundleID).font(.caption).foregroundStyle(.secondary)
-                if builtIn { Text("Built-in").font(.caption2).foregroundStyle(.secondary) }
                 Spacer()
                 // Built-in entries can't be removed; a changed one can be restored.
-                if !builtIn {
+                if builtIn {
+                    Text("Built-in").font(.caption).foregroundStyle(.secondary)
+                } else {
                     Button(role: .destructive, action: remove) {
                         Image(systemName: AppSettings.builtInOverrides[bundleID] == nil ? "trash" : "arrow.uturn.backward")
                     }
@@ -264,6 +245,12 @@ struct GeneralPage: View {
                     }
             }
             GroupDivider()
+            LabeledContent("Show feedback:") {
+                PillPositionPicker(selection: Binding(
+                    get: { model.store.fileSettings.pillPosition },
+                    set: { position in model.store.update { $0.settings.pillPosition = position } }))
+            }
+            GroupDivider()
             PermissionRow(title: "Accessibility", granted: model.accessibilityGranted,
                           detail: "Reads and replaces the selection, and posts ⌘C/⌘V.") {
                 Permissions.requestAccessibility()
@@ -290,10 +277,6 @@ struct GeneralPage: View {
                     }
                     Hint("To share it, for example in dotfiles, move it to ~/.config/quick-transform/config.json (a symlink works) and relaunch. API keys and this Mac's state are never stored in it.")
                 }
-            }
-            GroupDivider()
-            LabeledContent("Welcome window:") {
-                Button("Show…") { model.windows.showOnboarding() }
             }
         }
         .onAppear { launchAtLogin = model.launchAtLogin }

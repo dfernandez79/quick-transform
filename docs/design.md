@@ -88,6 +88,7 @@ The menu-bar icon reflects the current state: idle, or running with an activity 
 - Copy last result.
 - Recent runs, which opens the log.
 - Pause shortcuts
+- Debug, with read and write overrides for this Mac, a fake provider, and the welcome window.
 - Quit
 
 ### 3.5 Commands panel
@@ -427,9 +428,9 @@ A standard macOS settings window (AppKit's toolbar tab style): an icon per page,
 
 | Page | Contents |
 |---|---|
-| **General** | Launch at login, permissions status with "Open System Settings" buttons, config file location ("Reveal in Finder"). |
+| **General** | Launch at login, pill position (small pictures of the screen, like Appearance in System Settings), permissions status with "Open System Settings" buttons, config file location ("Reveal in Finder"). |
 | **Providers** | OpenRouter key (Keychain), "Verify Key" button, credit balance (if the API exposes it), Apple Intelligence availability status. |
-| **Behavior** | Pill position, read and write method defaults, copy/paste timeouts, results. |
+| **Behavior** | Read and write method defaults, copy/paste timeouts, results. |
 | **Apps** | Per-app overrides. |
 
 ## 13. Testing strategy

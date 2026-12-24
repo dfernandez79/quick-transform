@@ -305,8 +305,8 @@ final class RunCoordinator {
     }
 
     private func lastThumbnail() -> NSImage? {
-        if case .image(let data, _) = output.lastResult { return PillThumbnail.make(from: data) }
-        return nil
+        guard case .formats(let formats) = output.lastResult else { return nil }
+        return formats.lazy.compactMap { PillThumbnail.make(from: $0.data) }.first
     }
 
     // MARK: Run
@@ -360,23 +360,26 @@ final class RunCoordinator {
                 self.record?.captureMethod = self.captured?.method
                 if self.store.local.keepFullTextInLog { self.record?.inputText = input }
 
-                guard case .prompt(let action) = command.action else {
-                    throw ProviderError.unsupported("Shell commands are not supported in this version")
+                let console = ConsoleLog()
+                let runner = CommandRunner(store: self.store, target: self.target, clipboard: self.clipboardAtTrigger,
+                                           provider: { self.providerFor($0) }, log: { console.add($0) })
+                let result: RunResult
+                do {
+                    result = try await withTimeout(command.timeout) { try await runner.run(command, input: input) }
+                } catch {
+                    // What it printed helps most when it fails.
+                    if gen == self.generation { self.record?.console = console.lines }
+                    throw error
                 }
-                let values = ContextCollector.values(selection: input, prompt: action.prompt,
-                                                     target: self.target, clipboard: self.clipboardAtTrigger)
-                let request = ModelRequest(action: action, renderedPrompt: TemplateRenderer.render(action.prompt, values: values))
-                let provider = self.providerFor(action.provider)
-                var result = try await withTimeout(command.timeout) { try await provider.run(request) }
                 guard gen == self.generation, !Task.isCancelled else { return }
+                self.record?.console = console.lines
 
-                if case .text(let text) = result {
-                    let processed = PostProcessor.apply(action.postProcess, to: text, originalSelection: input)
-                    result = .text(processed)
-                    self.record?.outputLength = processed.count
-                    if self.store.local.keepFullTextInLog { self.record?.outputText = processed }
-                } else if case .image(let data, _) = result {
-                    self.record?.outputLength = data.count
+                switch result {
+                case .text(let text):
+                    self.record?.outputLength = text.count
+                    if self.store.local.keepFullTextInLog { self.record?.outputText = text }
+                case .formats(let formats):
+                    self.record?.outputLength = formats.map(\.data.count).reduce(0, +)
                 }
 
                 self.apply(self.machine.handle(.resultReady))

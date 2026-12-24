@@ -53,7 +53,7 @@ struct CommandEditor: View {
                 case .behavior: CommandBehaviorTab(command: command, prompt: prompt, issues: shown)
                 }
             } else {
-                ContentUnavailableView("Shell commands are not supported in this version", systemImage: "terminal")
+                ContentUnavailableView("Edit scripts in config.json", systemImage: "curlybraces")
             }
         }
     }
@@ -90,7 +90,7 @@ private extension ValidationIssue {
         case .unknownPlaceholder: .prompt
         case .imageOnDevice, .missingModel, .missingOpenRouterKey: .model
         case .invalidTimeout: .behavior
-        case .emptyName, .shellNotSupported: nil
+        case .emptyName: nil
         }
     }
 }

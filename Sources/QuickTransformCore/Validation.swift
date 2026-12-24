@@ -7,7 +7,6 @@ public enum ValidationIssue: Equatable, Sendable, CustomStringConvertible {
     case missingModel
     case missingOpenRouterKey
     case invalidTimeout
-    case shellNotSupported
 
     public var description: String {
         switch self {
@@ -17,7 +16,6 @@ public enum ValidationIssue: Equatable, Sendable, CustomStringConvertible {
         case .missingModel: "Choose an OpenRouter model."
         case .missingOpenRouterKey: "Add an OpenRouter API key in Settings → Providers."
         case .invalidTimeout: "Timeout must be between 1 and 600 seconds."
-        case .shellNotSupported: "Shell commands are not supported in this version."
         }
     }
 }
@@ -32,8 +30,8 @@ public enum CommandValidator {
             issues.append(.invalidTimeout)
         }
         switch command.action {
-        case .shell:
-            issues.append(.shellNotSupported)
+        case .script:
+            break
         case .prompt(let prompt):
             for name in TemplateRenderer.unknownPlaceholders(in: prompt.prompt) {
                 issues.append(.unknownPlaceholder(name))

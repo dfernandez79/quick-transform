@@ -58,12 +58,6 @@ struct ConfigTests {
         #expect(cmd.timeoutSeconds == 2.5)
     }
 
-    @Test func shellActionRoundTrips() throws {
-        let cmd = Command(name: "wc", action: .shell(ShellAction(command: "wc -w")))
-        let data = try ConfigCodec.standard.encode(Config(commands: [cmd]))
-        #expect(try ConfigCodec.standard.decode(data).commands.first?.action == .shell(ShellAction(command: "wc -w")))
-    }
-
     @Test func newerVersionIsRejected() {
         let json = #"{ "version": 99, "commands": [] }"#
         #expect(throws: ConfigError.newerVersion(found: 99, supported: 2)) {

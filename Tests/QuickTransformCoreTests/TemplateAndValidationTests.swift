@@ -116,14 +116,12 @@ struct ValidationTests {
         #expect(CommandValidator.validate(cmd(.init(provider: .openRouter, model: "x/y")), hasOpenRouterKey: true).isEmpty)
     }
 
-    @Test func emptyNameTimeoutAndShell() {
+    @Test func emptyNameAndTimeout() {
         var c = cmd(.init(provider: .appleOnDevice), name: "  ")
         c.timeout = .seconds(0)
         let issues = CommandValidator.validate(c, hasOpenRouterKey: true)
         #expect(issues.contains(.emptyName))
         #expect(issues.contains(.invalidTimeout))
-        let shell = Command(name: "s", action: .shell(.init(command: "cat")))
-        #expect(CommandValidator.validate(shell, hasOpenRouterKey: true) == [.shellNotSupported])
     }
 }
 

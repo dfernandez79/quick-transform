@@ -37,6 +37,9 @@ public struct RunRecord: Codable, Sendable, Identifiable, Equatable {
     public var errorMessage: String?
     public var errorDetail: String?
     public var cancelled: Bool
+    /// What a script printed with console.log. On disk only when "Keep full text
+    /// in log" is on, since it can hold the text.
+    public var console: [String]?
     /// Present only when "Keep full text in log" is on.
     public var inputText: String?
     public var outputText: String?
@@ -62,6 +65,7 @@ public struct RunRecord: Codable, Sendable, Identifiable, Equatable {
         if !keepText {
             r.inputText = nil
             r.outputText = nil
+            r.console = nil
         }
         return r
     }

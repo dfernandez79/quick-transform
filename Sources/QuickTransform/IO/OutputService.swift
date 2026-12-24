@@ -12,22 +12,21 @@ struct DeliveryResult {
 @MainActor
 final class OutputService {
     /// The last result is always kept, so it can be recovered when a paste fails silently.
-    private(set) var lastResult: ModelResult?
+    private(set) var lastResult: RunResult?
 
     func copyLastResult() -> Bool {
         switch lastResult {
         case .text(let s): Pasteboard.write(s); return true
-        case .image(let data, _): Pasteboard.write(image: data); return true
+        case .formats(let formats): write(formats); return true
         case nil: return false
         }
     }
 
-    func deliver(_ result: ModelResult, command: Command, target: TargetSnapshot?, settings: AppSettings) async -> DeliveryResult {
+    func deliver(_ result: RunResult, command: Command, target: TargetSnapshot?, settings: AppSettings) async -> DeliveryResult {
         lastResult = result
         switch result {
-        case .image(let data, let mediaType):
-            let png = Self.pngData(data, mediaType: mediaType) ?? data
-            Pasteboard.write(image: png)
+        case .formats(let formats):
+            let png = write(formats)
             if settings.saveImagesToDownloads { Self.saveToDownloads(png) }
             return DeliveryResult(outcome: .copied, method: .clipboard)
 
@@ -60,6 +59,13 @@ final class OutputService {
                 return DeliveryResult(outcome: .replaced, method: .paste)
             }
         }
+    }
+
+    @discardableResult
+    private func write(_ formats: [ResultFormat]) -> Data {
+        let png = Self.pngData(formats[0].data, mediaType: formats[0].type) ?? formats[0].data
+        Pasteboard.write(image: png)
+        return png
     }
 
     /// Paste write: snapshot, write transient, ⌘V, restore after a delay.

@@ -9,8 +9,18 @@ let package = Package(
         .executable(name: "QuickTransform", targets: ["QuickTransform"]),
     ],
     targets: [
+        // QuickJS-ng, vendored. See its README to update it.
+        .target(
+            name: "CQuickJS",
+            exclude: ["LICENSE", "README.md"],
+            cSettings: [
+                .unsafeFlags(["-Os", "-w"]), // unoptimized it is slow and needs more stack
+                .define("NDEBUG", .when(configuration: .release)),
+            ]
+        ),
         .target(
             name: "QuickTransformCore",
+            dependencies: ["CQuickJS"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
         .executableTarget(

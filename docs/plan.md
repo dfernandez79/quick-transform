@@ -154,14 +154,14 @@ Legend: `[ ]` todo · `(Core)` = `QuickTransformCore` package, unit tested · `(
 
 Design §7.3. Core work is test-first.
 
-- [ ] Delete the unused `shell` action: `ShellAction`, its validation issue, its messages and its tests. No conversion of old entries.
-- [ ] Vendor QuickJS-ng as a C target, pinned to a release, with its license and a note on how to update it.
-- [ ] `ScriptAction` and `Permission` (Core): lines or a string, permissions, hosts. Saving always writes lines.
-- [ ] `ScriptEngine`: load the module, call its default export, await promises, convert strings, bytes and objects. Stop on timeout, cancel or the memory limit. Errors carry the line number.
-- [ ] Results (Core): a string, `{ type, data }`, or a list, replacing `ModelResult`'s text-or-image choice. Reject unknown types.
-- [ ] Approval (Core logic, kept in `LocalState`): a fingerprint of the script, permissions and hosts, and the rules for edits inside and outside the app.
-- [ ] `RunCoordinator`: run scripts that use only the selection, and refuse unapproved ones.
-- [ ] Check that the idle app uses no more memory than before.
+- [x] Delete the unused `shell` action: `ShellAction`, its validation issue, its messages and its tests. No conversion of old entries.
+- [x] Vendor QuickJS-ng as a C target, pinned to a release, with its license and a note on how to update it.
+- [x] `ScriptAction` and `Permission` (Core): lines or a string, permissions, hosts. Saving always writes lines.
+- [x] `ScriptEngine`: load the module, call its default export, await promises, convert strings, bytes and objects. Stop on timeout, cancel or the memory limit. Errors carry the line number.
+- [x] Results (Core): a string, `{ type, data }`, or a list, replacing `ModelResult`'s text-or-image choice. Reject unknown types.
+- [x] Approval (Core logic, kept in `LocalState`): a fingerprint of the script, permissions and hosts, and the rules for edits inside and outside the app.
+- [x] `RunCoordinator`: run scripts that use only the selection, and refuse unapproved ones.
+- [x] Check that the idle app uses no more memory than before. (13 MB before and after, release builds in the VM.)
 
 **Exit:** A script in config.json that uppercases the selection works in TextEdit once approved. An endless loop stops at the timeout and with ✕. Changing the script by hand blocks it until it is approved again.
 

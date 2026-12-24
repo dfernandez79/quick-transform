@@ -18,7 +18,7 @@ func option(_ name: String) -> String? {
     return args[args.index(after: i)]
 }
 let outDir = URL(fileURLWithPath: option("--out") ?? FileManager.default.temporaryDirectory.appendingPathComponent("qt-results").path)
-/// Comma-separated target names, "chooser" or "cancel".
+/// Comma-separated target names, "chooser", "cancel" or "scripts".
 let only = option("--only").map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
 
 func log(_ s: String) {
@@ -107,6 +107,13 @@ if only == nil || only!.contains("cancel") {
     Driver.pause(ms: 3000)
     record(Cases.cancelWhilePasting(fixtures: fixtures, textEdit: textEdit))
     record(Cases.errorButtonLabels(fixtures: fixtures, textEdit: textEdit))
+    Driver.quit("com.apple.TextEdit")
+}
+
+if only == nil || only!.contains("scripts") {
+    _ = textEdit.prepare(fixtures) // warm-up, as above
+    Driver.pause(ms: 3000)
+    for r in ScriptCases(fixtures: fixtures, textEdit: textEdit).all() { record(r) }
     Driver.quit("com.apple.TextEdit")
 }
 

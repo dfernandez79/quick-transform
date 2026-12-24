@@ -334,7 +334,8 @@ struct PromptAction: Codable {
 ### 8.2 Distribution
 
 - **Not sandboxed:** Developer ID–signed, notarized, and distributed as a DMG or zip (later Sparkle for updates). Controlling other apps through Accessibility and posting synthetic keystrokes do not work inside the App Sandbox, which rules out the Mac App Store. *To verify against current App Review and sandbox docs before deciding finally.*
-- **Agent app.** `LSUIElement = YES`, with a `MenuBarExtra` and a SwiftUI `Settings` scene.
+- **Agent app.** `LSUIElement = YES`, with AppKit's life cycle, an `NSStatusItem` and AppKit windows hosting SwiftUI. A SwiftUI `App` with a `MenuBarExtra` takes about 4 MB more while idle.
+- **Memory.** Idle in the menu bar is the normal state, so everything else loads on demand and is released: SwiftUI (first pill, chooser or window), the model list (only while a window shows it), closed windows, and a run's text when it ends.
 - **Launch at login.** Use `SMAppService.mainApp`.
 - **Development note.** Accessibility grants are tied to the code signature. Sign debug builds with a stable development certificate, not ad-hoc, or the permission resets on every build.
 - **Toolchain note.** The machine currently has only the Command Line Tools selected (`xcodebuild` is unavailable). Full Xcode is needed to build, sign, and run the app bundle.

@@ -4,7 +4,8 @@ import QuickTransformCore
 import ServiceManagement
 import SwiftUI
 
-/// The OpenRouter model list, cached for a day on disk (design §9.2).
+/// The OpenRouter model list, cached for a day on disk (design §9.2). It is in
+/// memory only while a window that shows it is open.
 @MainActor
 @Observable
 final class ModelCatalog {
@@ -12,14 +13,27 @@ final class ModelCatalog {
     private(set) var isLoading = false
     private(set) var lastError: String?
 
-    @ObservationIgnored private let url = ConfigFile.stateDirectory.appendingPathComponent("models-cache.json")
+    /// Between `load()` and `unload()`.
+    @ObservationIgnored private var inUse = false
 
-    init() {
-        if let data = try? Data(contentsOf: url) {
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            catalog = try? decoder.decode(CachedCatalog.self, from: data)
-        }
+    nonisolated private static var url: URL { ConfigFile.stateDirectory.appendingPathComponent("models-cache.json") }
+
+    nonisolated private static func read() -> CachedCatalog? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try? decoder.decode(CachedCatalog.self, from: data)
+    }
+
+    /// Views that show the list call this when they appear.
+    func load() {
+        inUse = true
+        if catalog == nil { catalog = Self.read() }
+    }
+
+    func unload() {
+        inUse = false
+        catalog = nil
     }
 
     func models(for kind: ResultKind) -> [OpenRouterModel] {
@@ -27,25 +41,32 @@ final class ModelCatalog {
         return OpenRouterCatalog.filter(kind == .image ? catalog.imageModels : catalog.textModels, for: kind)
     }
 
-    /// Lookup table for the provider, safe to call from any thread.
-    func reasoningLookup() -> @Sendable (String) -> Bool? {
-        let table = Dictionary((catalog?.textModels ?? []).map { ($0.id, $0.supportsReasoning) }, uniquingKeysWith: { a, _ in a })
-        return { table[$0] }
+    /// Whether a model supports reasoning, or nil when unknown. Reads the file,
+    /// which takes no time next to the request that follows.
+    nonisolated static func supportsReasoning(_ id: String) -> Bool? {
+        read()?.textModels.first { $0.id == id }?.supportsReasoning
+    }
+
+    /// The file is written when the list is fetched, so its date is the list's.
+    private var isFresh: Bool {
+        if inUse { return catalog?.isFresh() ?? false }
+        let modified = try? FileManager.default.attributesOfItem(atPath: Self.url.path)[.modificationDate] as? Date
+        return modified.map { Date().timeIntervalSince($0) < 86_400 } ?? false
     }
 
     func refreshIfStale(force: Bool = false) async {
-        if !force, let catalog, catalog.isFresh() { return }
+        if !force, isFresh { return }
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         do {
             let fresh = try await OpenRouterProvider.fetchCatalog(apiKey: Keychain.read())
-            catalog = fresh
+            if inUse { catalog = fresh }
             lastError = nil
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? encoder.encode(fresh).write(to: url, options: .atomic)
+            try? FileManager.default.createDirectory(at: Self.url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? encoder.encode(fresh).write(to: Self.url, options: .atomic)
         } catch {
             lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
@@ -78,7 +99,6 @@ final class AppModel {
         runLog = RunLog()
         coordinator = RunCoordinator(store: store, runLog: runLog)
         runLog.keepFullText = { [unowned local] in local.keepFullTextInLog }
-        coordinator.catalogSupportsReasoning = catalog.reasoningLookup()
         coordinator.onOpenLog = { [weak self] id in self?.openLog(selecting: id) }
         windows.model = self
 
@@ -98,10 +118,7 @@ final class AppModel {
             windows.showOnboarding()
         }
         Task {
-            if hasOpenRouterKey {
-                await catalog.refreshIfStale()
-                coordinator.catalogSupportsReasoning = catalog.reasoningLookup()
-            }
+            if hasOpenRouterKey { await catalog.refreshIfStale() }
         }
     }
 
@@ -138,10 +155,7 @@ final class AppModel {
         Keychain.save(key.trimmingCharacters(in: .whitespacesAndNewlines))
         hasOpenRouterKey = Keychain.hasOpenRouterKey
         if hasOpenRouterKey {
-            Task {
-                await catalog.refreshIfStale(force: true)
-                coordinator.catalogSupportsReasoning = catalog.reasoningLookup()
-            }
+            Task { await catalog.refreshIfStale(force: true) }
         }
     }
 
@@ -149,14 +163,21 @@ final class AppModel {
         windows.showLog(selecting: id)
     }
 
+    func refreshPermissions() {
+        let granted = Permissions.accessibilityGranted
+        if granted != accessibilityGranted { accessibilityGranted = granted }
+    }
+
+    /// Often while the user is granting access, and rarely after that, to not wake
+    /// the CPU. The menu and the windows also check when they open.
     private func startPermissionPolling() {
         permissionPoll?.cancel()
         permissionPoll = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                let granted = self?.accessibilityGranted ?? false
+                try? await Task.sleep(for: .seconds(granted ? 30 : 1), tolerance: .seconds(granted ? 15 : 0.2))
                 guard let self else { return }
-                let granted = Permissions.accessibilityGranted
-                if granted != self.accessibilityGranted { self.accessibilityGranted = granted }
+                self.refreshPermissions()
             }
         }
     }
@@ -177,8 +198,11 @@ final class AppModel {
 
 /// Settings, Log and Onboarding are AppKit windows hosting SwiftUI, so the
 /// pill and menu can open them directly from an agent (LSUIElement) app.
+///
+/// A closed window is released: its views take 10 to 20 MB, and the app can stay
+/// in the menu bar for weeks. Its frame is kept, so it opens where it was.
 @MainActor
-final class WindowManager {
+final class WindowManager: NSObject, NSWindowDelegate {
     weak var model: AppModel?
     private var commandsPanel: CommandsPanelController?
     private var editCommandsWindow: NSWindow?
@@ -187,12 +211,48 @@ final class WindowManager {
     private var onboardingWindow: NSWindow?
     private var onboardingState = OnboardingState()
     let logSelection = LogSelection()
+    /// Where closed windows were.
+    private var frames: [Kind: NSRect] = [:]
+    private var settingsPage = SettingsPage.general
+
+    private enum Kind { case editCommands, settings, log }
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        switch window {
+        case commandsPanel?.panel:
+            commandsPanel = nil
+        case editCommandsWindow:
+            frames[.editCommands] = window.frame
+            editCommandsWindow = nil
+            model?.recordingShortcut = false // or the shortcuts would stay off
+        case settingsWindow:
+            frames[.settings] = window.frame
+            if let tabs = window.contentViewController as? SettingsTabController,
+               let page = SettingsPage(rawValue: tabs.selectedTabViewItemIndex) { settingsPage = page }
+            settingsWindow = nil
+        case logWindow:
+            frames[.log] = window.frame
+            logWindow = nil
+        case onboardingWindow:
+            onboardingWindow = nil
+        default:
+            return
+        }
+        if editCommandsWindow == nil, settingsWindow == nil { model?.catalog.unload() }
+        Task {
+            // After AppKit is done with the window: give the freed pages back.
+            try? await Task.sleep(for: .seconds(1))
+            malloc_zone_pressure_relief(nil, 0)
+        }
+    }
 
     /// The floating list. Doesn't activate the app, so the selection survives.
     func showCommands() {
         guard let model else { return }
         let panel = commandsPanel ?? CommandsPanelController(model: model)
         commandsPanel = panel
+        panel.panel.delegate = self
         panel.show()
     }
 
@@ -205,15 +265,22 @@ final class WindowManager {
             editCommandsWindow?.titleVisibility = .hidden
             editCommandsWindow?.titlebarAppearsTransparent = true
             editCommandsWindow?.titlebarSeparatorStyle = .none
+            restoreFrame(.editCommands, of: editCommandsWindow)
         }
         present(editCommandsWindow)
     }
 
     func showSettings(_ page: SettingsPage? = nil) {
         guard let model else { return }
+        let isNew = settingsWindow == nil
         let window = settingsWindow ?? SettingsTabController.makeWindow(model: model)
         settingsWindow = window
-        if let page { (window.contentViewController as? SettingsTabController)?.show(page) }
+        window.delegate = self
+        if let page = page ?? (isNew ? settingsPage : nil) {
+            (window.contentViewController as? SettingsTabController)?.show(page)
+        }
+        // The height depends on the page, so only the position is restored.
+        if isNew, let old = frames[.settings] { window.setFrameTopLeftPoint(NSPoint(x: old.minX, y: old.maxY)) }
         present(window)
     }
 
@@ -223,6 +290,7 @@ final class WindowManager {
         if logWindow == nil {
             logWindow = makeWindow(title: "Run Log", size: NSSize(width: 820, height: 520),
                                    view: LogView(selection: logSelection).environment(model))
+            restoreFrame(.log, of: logWindow)
         }
         present(logWindow)
     }
@@ -264,15 +332,21 @@ final class WindowManager {
         }
         window.contentViewController = host
         window.setContentSize(size)
-        window.isReleasedWhenClosed = false
+        window.isReleasedWhenClosed = false // ARC does it
+        window.delegate = self
         window.center()
         return window
+    }
+
+    private func restoreFrame(_ kind: Kind, of window: NSWindow?) {
+        if let frame = frames[kind] { window?.setFrame(frame, display: false) }
     }
 
     /// Always ends up in front. macOS may refuse to activate a menu bar app, and
     /// then makeKeyAndOrderFront leaves the window behind the active app's.
     private func present(_ window: NSWindow?) {
         guard let window else { return }
+        model?.refreshPermissions()
         // Come to the user's Space instead of staying on the one it was opened in.
         window.collectionBehavior.insert(.moveToActiveSpace)
         if window.isMiniaturized { window.deminiaturize(nil) }

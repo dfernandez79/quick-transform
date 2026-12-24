@@ -38,6 +38,8 @@ struct ShortcutRecorder: View {
             }
         }
         .onChange(of: recording) { _, isRecording in model.recordingShortcut = isRecording }
+        // Another command was selected while recording.
+        .onDisappear { if recording { model.recordingShortcut = false } }
     }
 }
 

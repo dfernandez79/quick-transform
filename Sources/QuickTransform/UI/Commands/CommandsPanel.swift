@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 final class CommandsPanelController {
     static let maxContentHeight: CGFloat = 450
 
-    private let panel: UtilityPanel
+    let panel: NSPanel
     private var hasBeenShown = false
 
     init(model: AppModel) {

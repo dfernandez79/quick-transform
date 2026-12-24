@@ -28,7 +28,7 @@ Signing uses the Apple Development certificate by SHA-1 (`06BF11A3…`, set in `
   - `System/`: AX, Carbon hotkeys, the event tap, synthetic keys, pasteboard, Keychain.
   - `IO/`: selection capture, output, context.
   - `Providers/`
-  - `App/`: the coordinator, stores, windows.
+  - `App/`: the coordinator, stores, menus, windows. No SwiftUI may load before the first pill, chooser or window (design §8.2, Memory).
   - `UI/`
 - `Tests/QuickTransformCoreTests`: Swift Testing. The OpenRouter fixtures are hand-built from the docs.
 

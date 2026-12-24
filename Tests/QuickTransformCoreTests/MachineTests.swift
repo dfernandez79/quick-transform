@@ -137,6 +137,18 @@ struct RunMachineTests {
         #expect(m.handle(.chosen) == [.startRun, .showRunning])
     }
 
+    /// The app relies on this: a run being pasted always ends through `outputDone`.
+    @Test func cancelIsIgnoredWhileFinishing() {
+        var m = RunMachine()
+        m.handle(.shortcut(groupSize: 1))
+        m.handle(.captured)
+        m.handle(.resultReady)
+        #expect(m.handle(.cancel) == [])
+        #expect(m.phase == .finishing)
+        m.handle(.outputDone(.replaced))
+        #expect(m.phase == .idle)
+    }
+
     @Test func chooserCancelReturnsToIdle() {
         var m = RunMachine()
         m.handle(.shortcut(groupSize: 2))

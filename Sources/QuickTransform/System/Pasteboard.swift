@@ -60,12 +60,11 @@ enum Pasteboard {
         pb.setString(string, forType: .string)
     }
 
+    /// macOS offers a TIFF made from the PNG to the apps that ask for one. Making it
+    /// here would take 16 MB for a 2048 × 2048 image.
     static func write(image png: Data, _ pb: NSPasteboard = .general) {
         pb.clearContents()
-        let item = NSPasteboardItem()
-        item.setData(png, forType: .png)
-        if let tiff = NSImage(data: png)?.tiffRepresentation { item.setData(tiff, forType: .tiff) }
-        pb.writeObjects([item])
+        pb.setData(png, forType: .png)
     }
 
     /// Polls for a change-count bump, up to `timeoutMs`.

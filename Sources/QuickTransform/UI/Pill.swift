@@ -138,8 +138,11 @@ struct PillView: View {
             .font(.system(size: 13, weight: .medium))
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
-            .background(.regularMaterial, in: shape)
-            .overlay(shape.strokeBorder(borderColor, lineWidth: pulse ? 2 : 0.5))
+            // Glass alone turns light gray over a white page, too light for the
+            // white text of dark mode. A tint on the glass isn't enough.
+            .background(Color(nsColor: .windowBackgroundColor).opacity(0.4), in: shape)
+            .glassEffect(.regular, in: shape)
+            .overlay(shape.strokeBorder(borderColor, lineWidth: pulse ? 2 : 1))
             .scaleEffect(pulse && !reduceMotion ? 1.06 : 1)
             .padding(6)
             .fixedSize()
@@ -160,7 +163,7 @@ struct PillView: View {
     private var borderColor: Color {
         if pulse { return .orange }
         if case .error = model.state { return .red.opacity(0.6) }
-        return .primary.opacity(0.15)
+        return .clear // the glass draws its own edge
     }
 
     @ViewBuilder private var content: some View {
@@ -200,21 +203,20 @@ struct PillView: View {
                 Image(systemName: "info.circle.fill").foregroundStyle(.blue)
                 MessageText(message)
                 if model.hovering, model.hasLastResult {
-                    Button("Copy result", action: model.onCopyLast).buttonStyle(.link)
+                    Button("Copy result", action: model.onCopyLast).buttonStyle(PillButtonStyle())
                 }
             }
             .accessibilityElement(children: .combine)
         case .error(let message, let recordID):
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow)
                 MessageText(message)
-                Divider().frame(height: 14)
                 Group {
                     Button("Log") { model.onLog(recordID) }
                     Button("Retry", action: model.onRetry)
                     Button("Dismiss", action: model.onDismiss)
                 }
-                .buttonStyle(.link)
+                .buttonStyle(PillButtonStyle())
                 .fixedSize()
             }
             .accessibilityLabel("Error: \(message)")
@@ -251,5 +253,17 @@ private struct MaxWidthLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+/// Link blue disappears on glass over some backgrounds. The text color doesn't.
+private struct PillButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 9)
+            .padding(.vertical, 2)
+            .background(.primary.opacity(configuration.isPressed ? 0.28 : 0.14), in: Capsule())
+            .contentShape(Capsule())
     }
 }

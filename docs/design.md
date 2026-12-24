@@ -63,7 +63,7 @@ Commands are triggered by global shortcuts. Several commands can share one short
 
 ### 3.3 Feedback pill
 
-The pill is a small floating capsule, by default at the top-center of the screen that holds the focused window. Its position is configurable: top-center, near the caret, or bottom-center.
+The pill is a small floating Liquid Glass capsule, by default at the top-center of the screen that holds the focused window. Its position is configurable: top-center, near the caret, or bottom-center.
 
 | State | Shows | Behavior |
 |---|---|---|

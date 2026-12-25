@@ -40,8 +40,9 @@ public struct RunRecord: Codable, Sendable, Identifiable, Equatable {
     /// What a script printed with console.log. On disk only when "Keep full text
     /// in log" is on, since it can hold the text.
     public var console: [String]?
-    /// A script wrote the error message or part of it, so it can hold the text too.
-    public var errorIsFromScript: Bool?
+    /// A script or a model wrote the error message or part of it, so it can hold the
+    /// text too.
+    public var errorIsPrivate: Bool?
     /// What to keep instead of that message.
     public var errorForLog: String?
     /// The line of the script with the error.
@@ -67,10 +68,10 @@ public struct RunRecord: Codable, Sendable, Identifiable, Equatable {
     public mutating func fail(_ error: any Error) {
         errorMessage = error.localizedDescription
         errorDetail = String(describing: error)
-        let error = error as? ScriptError
-        errorLine = error?.line
-        errorIsFromScript = error?.isFromScript == true ? true : nil
-        errorForLog = error?.forLog
+        let script = error as? ScriptError
+        errorLine = script?.line
+        errorForLog = script?.forLog ?? (error as? ProviderError)?.forLog
+        errorIsPrivate = script?.isFromScript == true || errorForLog != nil ? true : nil
     }
 
     public var succeeded: Bool { errorMessage == nil && !cancelled && outcome != nil }
@@ -87,7 +88,7 @@ public struct RunRecord: Codable, Sendable, Identifiable, Equatable {
             r.inputText = nil
             r.outputText = nil
             r.console = nil
-            if r.errorIsFromScript == true {
+            if r.errorIsPrivate == true {
                 r.errorMessage = r.errorForLog.map { "\($0)\(r.errorLine.map { " (line \($0))" } ?? "")" }
                     ?? "The script failed\(r.errorLine.map { " on line \($0)" } ?? ""). Its message isn't kept in the log."
                 r.errorDetail = nil

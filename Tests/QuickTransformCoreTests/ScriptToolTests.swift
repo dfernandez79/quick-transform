@@ -316,14 +316,14 @@ struct ScriptRecordTests {
     @Test func dropsWhatAScriptSaid() throws {
         var record = RunRecord(commandID: UUID(), commandName: "c")
         (record.console, record.tools, record.errorLine) = (["secret"], ["shell"], 2)
-        (record.errorMessage, record.errorDetail, record.errorIsFromScript) = ("secret", "secret", true)
+        (record.errorMessage, record.errorDetail, record.errorIsPrivate) = ("secret", "secret", true)
         let kept = record.persisted(keepText: false)
         #expect(!String(describing: kept).contains("secret"))
         #expect(kept.errorMessage?.contains("line 2") == true)
         #expect(kept.tools == ["shell"])
         record.fullText = true
         #expect(record.persisted(keepText: true) == record)
-        record.errorIsFromScript = nil
+        record.errorIsPrivate = nil
         #expect(record.persisted(keepText: false).errorMessage == "secret")
     }
 
@@ -338,6 +338,25 @@ struct ScriptRecordTests {
         #expect(kept.persisted(keepText: false) == kept)
         record.fail(ScriptError("ours"))
         #expect(record.persisted(keepText: false).errorMessage == "ours")
+    }
+
+    /// A prompt command fails with the error of its model.
+    @Test func whatAModelSaidIsPrivate() {
+        for error in [ProviderError.modelError("secret"), .forbidden("secret"), .http(status: 500, message: "secret")] {
+            var record = RunRecord(commandID: UUID(), commandName: "c", fullText: true)
+            record.fail(error)
+            #expect(record.errorMessage == "secret")
+            #expect(record.persisted(keepText: true).errorMessage == "secret")
+            let kept = record.persisted(keepText: false)
+            #expect(!String(describing: kept).contains("secret"))
+            #expect(kept.errorMessage == error.forLog)
+        }
+        // The app's own messages stay.
+        for error in [ProviderError.outOfTokens, .rateLimited, .network("No internet connection")] {
+            var record = RunRecord(commandID: UUID(), commandName: "c")
+            record.fail(error)
+            #expect(record.persisted(keepText: false).errorMessage == error.localizedDescription)
+        }
     }
 
     /// Turning the setting on is for the runs that follow.

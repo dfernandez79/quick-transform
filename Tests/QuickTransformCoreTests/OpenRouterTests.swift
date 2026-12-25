@@ -68,11 +68,9 @@ struct OpenRouterResponseTests {
     }
 
     @Test func emptyContentAfterLengthExplainsBudget() throws {
-        do {
-            _ = try OpenRouterAPI.parseChat(status: 200, data: fixture("chat_length_empty"))
-            Issue.record("expected error")
-        } catch let ProviderError.modelError(message) {
-            #expect(message.contains("token budget"))
+        #expect(ProviderError.outOfTokens.localizedDescription.contains("token budget"))
+        #expect(throws: ProviderError.outOfTokens) {
+            try OpenRouterAPI.parseChat(status: 200, data: fixture("chat_length_empty"))
         }
     }
 

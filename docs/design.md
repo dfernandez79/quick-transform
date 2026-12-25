@@ -517,7 +517,7 @@ Replacement keeps undo working (§5.3). Clipboard output intentionally **does no
 - **Retry.** Re-runs with the captured input. Retry does not capture again, because the selection may have changed.
 - **Network disclosure.** Text sent to OpenRouter leaves the device. Settings labels each command "On device" or "Sends text to OpenRouter (model X)".
 - **Scripts.** A script can only send text anywhere through a permission the user approved on this Mac (§7.3). The log lists the tools a run used.
-  - An error message that a script wrote, or that quotes something from it such as a host or a command name, can hold the text it worked on. The pill shows it in full. Like that text, it is only written to disk when full text is on. Otherwise the log says what kind of error it was, and the line. The system log never has it.
+  - An error message from a model or its server, one that a script wrote, or one that quotes something from a script such as a host or a command name, can hold the text it worked on. The pill shows it in full. Like that text, it is only written to disk when full text is on. Otherwise the log says what kind of error it was, and the line. The system log never has it.
 - **Key handling.** The key is read from the Keychain only at request time.
 
 ## 12. Settings UI (SwiftUI)

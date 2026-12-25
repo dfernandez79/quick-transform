@@ -46,7 +46,9 @@ public enum ProviderError: Error, Sendable, Equatable, LocalizedError {
     case forbidden(String)
     case timedOut(seconds: Int)
     case inputTooLong
+    /// In the words of the model or its server.
     case modelError(String)
+    case outOfTokens
     case badResponse(String)
     case network(String)
     case http(status: Int, message: String)
@@ -63,6 +65,7 @@ public enum ProviderError: Error, Sendable, Equatable, LocalizedError {
         case .timedOut(let s): "Timed out after \(s) s"
         case .inputTooLong: "Selection too long for the on-device model. Use an OpenRouter model."
         case .modelError(let m): m
+        case .outOfTokens: "The model used its whole token budget before answering. Raise max tokens or lower the effort."
         case .badResponse(let m): "Unexpected response: \(m)"
         case .network(let m): m
         case .http(let status, let m): m.isEmpty ? "HTTP \(status)" : m
@@ -70,8 +73,8 @@ public enum ProviderError: Error, Sendable, Equatable, LocalizedError {
         }
     }
 
-    /// What the log can say of an error in a script, when the message comes from the
-    /// model or its server: it can quote what the script sent.
+    /// What the log can say when the message comes from the model or its server: it
+    /// can quote the text that was sent.
     var forLog: String? {
         switch self {
         case .forbidden: "The model's server blocked the request."

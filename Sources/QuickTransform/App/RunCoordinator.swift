@@ -25,6 +25,7 @@ final class RunCoordinator {
     @ObservationIgnored private(set) lazy var chooser = ChooserPanel()
     @ObservationIgnored let interceptor = KeyInterceptor()
     @ObservationIgnored var onOpenLog: (UUID?) -> Void = { _ in }
+    @ObservationIgnored var onReview: (UUID) -> Void = { _ in }
 
     @ObservationIgnored private var machine = RunMachine()
     @ObservationIgnored private var chooserMachine: ChooserMachine?
@@ -35,9 +36,13 @@ final class RunCoordinator {
     @ObservationIgnored private var captured: CapturedSelection?
     @ObservationIgnored private var clipboardAtTrigger: String?
     @ObservationIgnored private var record: RunRecord?
+    /// What the script of this run printed and used.
+    @ObservationIgnored private var scriptLog: ScriptLog?
     /// Text dropped on a command, which replaces reading the selection.
     @ObservationIgnored private var droppedText: String?
     @ObservationIgnored private var pendingNotice: String?
+    /// The script that stopped the run because it needs approval.
+    @ObservationIgnored private var waitingForApproval: UUID?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var captureTask: Task<Void, Never>?
     @ObservationIgnored private var runTask: Task<Void, Never>?
@@ -55,6 +60,11 @@ final class RunCoordinator {
         pill.model.onCancel = { [weak self] in self?.cancel() }
         pill.model.onDismiss = { [weak self] in self?.dismissError() }
         pill.model.onRetry = { [weak self] in self?.retry() }
+        pill.model.onReview = { [weak self] in
+            guard let self, let id = self.waitingForApproval else { return }
+            self.dismissError()
+            self.onReview(id)
+        }
         pill.model.onLog = { [weak self] id in self?.onOpenLog(id) }
         pill.model.onCopyLast = { [weak self] in _ = self?.copyLastResult() }
         return pill
@@ -87,6 +97,7 @@ final class RunCoordinator {
         if chooserMachine != nil { endChooser() }
         apply(machine.handle(.cancel))
         generation += 1
+        keepScriptLog()
         finishRecord(cancelled: true)
         releaseInputs()
     }
@@ -105,6 +116,7 @@ final class RunCoordinator {
         droppedText = nil
         target = nil
         record = nil
+        scriptLog = nil
     }
 
     func retry() {
@@ -130,10 +142,12 @@ final class RunCoordinator {
             return
         }
         generation += 1
+        waitingForApproval = nil
         group = commands
         command = commands.count == 1 ? commands[0] : nil
         captured = nil
         record = nil
+        scriptLog = nil
         pendingNotice = nil
         self.droppedText = droppedText
         pill.hide()
@@ -291,11 +305,12 @@ final class RunCoordinator {
             case .showRunning: pill.showRunning(command?.name ?? "Running")
             case .showSuccess(let outcome):
                 switch outcome {
-                case .replaced: pill.showSuccess("Replaced")
+                case .replaced: pill.showSuccess(captured?.method == .nothing ? "Inserted" : "Replaced")
                 case .copied: pill.showSuccess("Copied to clipboard", thumbnail: lastThumbnail())
                 case .copiedFallback: pill.showNotice(pendingNotice ?? "Result copied to clipboard.")
                 }
-            case .showError(let message): pill.showError(message, recordID: record?.id)
+            case .showError(let message):
+                if waitingForApproval != nil { pill.showNeedsApproval(message) } else { pill.showError(message, recordID: record?.id) }
             case .hidePill: pill.hide()
             case .pulseBusy: pill.pulseBusy()
             }
@@ -305,14 +320,15 @@ final class RunCoordinator {
     }
 
     private func lastThumbnail() -> NSImage? {
-        if case .image(let data, _) = output.lastResult { return PillThumbnail.make(from: data) }
-        return nil
+        guard case .content(let content) = output.lastResult, let picture = content.picture else { return nil }
+        return PillThumbnail.make(from: picture.data)
     }
 
     // MARK: Run
 
     private func newRecord(for command: Command?) -> RunRecord {
-        var rec = RunRecord(commandID: command?.id ?? UUID(), commandName: command?.name ?? "—")
+        var rec = RunRecord(commandID: command?.id ?? UUID(), commandName: command?.name ?? "—",
+                            fullText: store.local.keepFullTextInLog)
         rec.targetBundleID = target?.bundleID
         rec.targetPID = target?.pid
         return rec
@@ -333,6 +349,7 @@ final class RunCoordinator {
 
     private func startRun() {
         guard let command else { return }
+        waitingForApproval = nil
         let gen = generation
         let settings = store.settings
         var rec = newRecord(for: command)
@@ -345,6 +362,8 @@ final class RunCoordinator {
         }
         record = rec
         runLog.upsert(rec)
+        let console = ScriptLog()
+        scriptLog = console
 
         runTask?.cancel()
         runTask = Task { [weak self] in
@@ -358,29 +377,28 @@ final class RunCoordinator {
                 guard let input = self.captured?.text else { throw CaptureError.noSelection }
                 self.record?.inputLength = input.count
                 self.record?.captureMethod = self.captured?.method
-                if self.store.local.keepFullTextInLog { self.record?.inputText = input }
+                if self.record?.fullText == true { self.record?.inputText = input }
 
-                guard case .prompt(let action) = command.action else {
-                    throw ProviderError.unsupported("Shell commands are not supported in this version")
+                let runner = CommandRunner(store: self.store, target: self.target, clipboard: self.clipboardAtTrigger,
+                                           provider: { self.providerFor($0) }, log: console)
+                let (result, ready) = try await withTimeout(command.timeout) {
+                    let result = try await runner.run(command, input: input)
+                    // Off the main thread: a large image takes seconds to convert.
+                    return (result, try Deliverable(result))
                 }
-                let values = ContextCollector.values(selection: input, prompt: action.prompt,
-                                                     target: self.target, clipboard: self.clipboardAtTrigger)
-                let request = ModelRequest(action: action, renderedPrompt: TemplateRenderer.render(action.prompt, values: values))
-                let provider = self.providerFor(action.provider)
-                var result = try await withTimeout(command.timeout) { try await provider.run(request) }
                 guard gen == self.generation, !Task.isCancelled else { return }
+                self.keepScriptLog()
 
-                if case .text(let text) = result {
-                    let processed = PostProcessor.apply(action.postProcess, to: text, originalSelection: input)
-                    result = .text(processed)
-                    self.record?.outputLength = processed.count
-                    if self.store.local.keepFullTextInLog { self.record?.outputText = processed }
-                } else if case .image(let data, _) = result {
-                    self.record?.outputLength = data.count
+                switch result {
+                case .text(let text):
+                    self.record?.outputLength = text.count
+                    if self.record?.fullText == true { self.record?.outputText = text }
+                case .formats(let formats):
+                    self.record?.outputLength = formats.map(\.data.count).reduce(0, +)
                 }
 
                 self.apply(self.machine.handle(.resultReady))
-                let delivery = await self.output.deliver(result, command: command, target: self.target, settings: settings)
+                let delivery = await self.output.deliver(ready, command: command, target: self.target, settings: settings)
                 guard gen == self.generation else { return }
                 self.hasLastResult = true
                 self.pendingNotice = self.droppedText != nil && self.target == nil && delivery.outcome == .copiedFallback
@@ -394,15 +412,23 @@ final class RunCoordinator {
                 // cancel() already moved the machine to idle.
             } catch {
                 guard gen == self.generation else { return }
-                let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-                self.record?.errorMessage = message
-                self.record?.errorDetail = String(describing: error)
+                let message = error.localizedDescription
+                self.record?.fail(error)
+                self.keepScriptLog() // what it printed helps most when it fails
                 self.finishRecord()
-                log.error("Run failed: \(message, privacy: .public)")
+                self.waitingForApproval = (error as? ScriptError)?.needsApproval
+                if let safe = self.record?.persisted(keepText: false).errorMessage {
+                    log.error("Run failed: \(safe, privacy: .public) (\(message, privacy: .private))")
+                }
                 let event: RunEvent = self.machine.phase == .finishing ? .outputFailed(message) : .runFailed(message)
                 self.apply(self.machine.handle(event))
             }
         }
+    }
+
+    private func keepScriptLog() {
+        record?.console = scriptLog?.lines
+        record?.tools = scriptLog?.tools
     }
 
     private func finishRecord(cancelled: Bool = false) {

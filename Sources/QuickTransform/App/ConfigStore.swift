@@ -44,10 +44,15 @@ final class ConfigStore {
         var next = config
         change(&next)
         guard next != config else { return }
+        var approvals = local.approvals
+        approvals.commandsEdited(from: config.commands, to: next.commands)
+        if approvals != local.approvals { local.approvals = approvals }
         config = next
         onChange?(config)
         scheduleSave()
     }
+
+    func isApproved(_ command: Command) -> Bool { local.approvals.isApproved(command) }
 
     func updateCommand(_ command: Command) {
         update { c in

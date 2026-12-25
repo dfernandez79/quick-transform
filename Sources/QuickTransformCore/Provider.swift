@@ -46,7 +46,9 @@ public enum ProviderError: Error, Sendable, Equatable, LocalizedError {
     case forbidden(String)
     case timedOut(seconds: Int)
     case inputTooLong
+    /// In the words of the model or its server.
     case modelError(String)
+    case outOfTokens
     case badResponse(String)
     case network(String)
     case http(status: Int, message: String)
@@ -63,10 +65,22 @@ public enum ProviderError: Error, Sendable, Equatable, LocalizedError {
         case .timedOut(let s): "Timed out after \(s) s"
         case .inputTooLong: "Selection too long for the on-device model. Use an OpenRouter model."
         case .modelError(let m): m
+        case .outOfTokens: "The model used its whole token budget before answering. Raise max tokens or lower the effort."
         case .badResponse(let m): "Unexpected response: \(m)"
         case .network(let m): m
         case .http(let status, let m): m.isEmpty ? "HTTP \(status)" : m
         case .unsupported(let m): m
+        }
+    }
+
+    /// What the log can say when the message comes from the model or its server: it
+    /// can quote the text that was sent.
+    var forLog: String? {
+        switch self {
+        case .forbidden: "The model's server blocked the request."
+        case .modelError: "The model failed."
+        case .http(let status, _): "The model's server answered with HTTP \(status)."
+        default: nil
         }
     }
 }
@@ -97,6 +111,9 @@ public struct FakeProvider: ModelProvider {
         self.behavior = behavior
     }
 
+    /// A PNG of one pixel.
+    static let pixel = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
+
     public func availability() async -> ProviderAvailability { .ready }
 
     public func run(_ request: ModelRequest) async throws -> ModelResult {
@@ -105,7 +122,7 @@ public struct FakeProvider: ModelProvider {
         switch behavior {
         case .succeed(let result): return result
         case .fail(let error): throw error
-        case .uppercase: return .text(request.prompt.uppercased())
+        case .uppercase: return request.resultKind == .image ? .image(Self.pixel, mediaType: "image/png") : .text(request.prompt.uppercased())
         }
     }
 }

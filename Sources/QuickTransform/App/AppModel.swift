@@ -100,6 +100,7 @@ final class AppModel {
         coordinator = RunCoordinator(store: store, runLog: runLog)
         runLog.keepFullText = { [unowned local] in local.keepFullTextInLog }
         coordinator.onOpenLog = { [weak self] id in self?.openLog(selecting: id) }
+        coordinator.onReview = { [weak self] id in self?.windows.showReview(id) }
         windows.model = self
 
         store.onChange = { [weak self] _ in self?.registerHotkeys() }
@@ -208,6 +209,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private var editCommandsWindow: NSWindow?
     private var settingsWindow: NSWindow?
     private var logWindow: NSWindow?
+    private var reviewWindow: NSWindow?
     private var onboardingWindow: NSWindow?
     private var onboardingState = OnboardingState()
     let logSelection = LogSelection()
@@ -236,6 +238,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
             logWindow = nil
         case onboardingWindow:
             onboardingWindow = nil
+        case reviewWindow:
+            reviewWindow = nil
         default:
             return
         }
@@ -293,6 +297,20 @@ final class WindowManager: NSObject, NSWindowDelegate {
             restoreFrame(.log, of: logWindow)
         }
         present(logWindow)
+    }
+
+    /// Asks to approve a script. Each time a new window, with the script as it is now.
+    func showReview(_ commandID: UUID) {
+        guard let model, let command = model.store.commands.first(where: { $0.id == commandID }),
+              let script = command.action.script, !model.store.isApproved(command) else { return }
+        reviewWindow?.close()
+        let window = makeWindow(title: "Review Script", size: NSSize(width: 600, height: 560), view: ScriptReviewView(
+            name: command.displayName, script: script, new: model.local.approvals.newPermissions(script, for: commandID),
+            emptySelection: command.emptySelection, emptySelectionIsNew: model.local.approvals.hasNewEmptySelection(command),
+            allow: { model.local.approvals.approve(command) },
+            close: { [weak self] in self?.reviewWindow?.close() }))
+        reviewWindow = window
+        present(window)
     }
 
     /// Starts at the first page, or at `page`. Without one, an open wizard stays where it is.

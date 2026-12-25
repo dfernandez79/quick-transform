@@ -18,7 +18,8 @@ func option(_ name: String) -> String? {
     return args[args.index(after: i)]
 }
 let outDir = URL(fileURLWithPath: option("--out") ?? FileManager.default.temporaryDirectory.appendingPathComponent("qt-results").path)
-/// Comma-separated target names, "chooser" or "cancel".
+/// Comma-separated target names, "chooser", "cancel", "scripts", "scripts-ui", "scripts-tools",
+/// "scripts-formats", "paste" or "paste-rich" (only TextEdit).
 let only = option("--only").map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
 
 func log(_ s: String) {
@@ -71,6 +72,11 @@ if command == "probe" {
     exit(r.status == .pass ? 0 : 1)
 }
 
+if let tab = option("--show-tab") {
+    ScriptCases.show(tab: tab)
+    exit(0)
+}
+
 var results: [CaseResult] = []
 @MainActor func record(_ r: CaseResult) {
     results.append(r)
@@ -107,7 +113,45 @@ if only == nil || only!.contains("cancel") {
     Driver.pause(ms: 3000)
     record(Cases.cancelWhilePasting(fixtures: fixtures, textEdit: textEdit))
     record(Cases.errorButtonLabels(fixtures: fixtures, textEdit: textEdit))
+    record(Cases.modelErrorIsPrivate(fixtures: fixtures, textEdit: textEdit))
     Driver.quit("com.apple.TextEdit")
+}
+
+if only == nil || !only!.isDisjoint(with: ["scripts", "scripts-ui", "scripts-tools", "scripts-formats"]) {
+    _ = textEdit.prepare(fixtures) // warm-up, as above
+    Driver.pause(ms: 3000)
+    let cases = ScriptCases(fixtures: fixtures, textEdit: textEdit)
+    let part = only.flatMap { $0.contains("scripts-ui") ? cases.ui() : $0.contains("scripts-tools") ? cases.tools() : $0.contains("scripts-formats") ? cases.formats() : nil } ?? cases.all()
+    for r in part { record(r) }
+    Driver.quit("com.apple.TextEdit")
+}
+
+let rich = Target(name: "TextEdit (rich text)", bundleID: "com.apple.TextEdit", kind: .editable) { f in
+    guard Driver.open(f.richFile, app: "TextEdit"), Driver.wait(10, { Driver.focusedRole() == "AXTextArea" }) else { return "could not open TextEdit" }
+    return nil
+}
+if only == nil || only!.contains("paste") || only!.contains("paste-rich") {
+    let names: Set = ["Notes", "Safari contenteditable", "Chrome contenteditable", "VS Code"]
+    for t in [rich] + targets.filter({ names.contains($0.name) }) where t.installed && (only?.contains("paste-rich") != true || t.name == rich.name) {
+        _ = t.prepare(fixtures) // warm-up, as above
+        Driver.pause(ms: 3000)
+        record(ScriptCases.paste(t, fixtures))
+        Driver.quit(t.bundleID)
+    }
+}
+
+if only == nil || only!.contains("snippets") {
+    // Preview and Terminal start with nothing selected. The Safari page doesn't.
+    for t in targets + [rich] where t.installed && t.name != "Safari page text" {
+        _ = t.prepare(fixtures) // warm-up, as above
+        Driver.pause(ms: 3000)
+        if t.kind == .editable {
+            for empty in [false, true] { record(ScriptCases.insertsSnippet(t, fixtures, emptyField: empty)) }
+        } else {
+            record(ScriptCases.copiesSnippet(t, fixtures))
+        }
+        Driver.quit(t.bundleID)
+    }
 }
 
 // Leave the guest with the default starter config.

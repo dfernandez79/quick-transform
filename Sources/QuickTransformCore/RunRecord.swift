@@ -5,6 +5,7 @@ public enum CaptureMethod: String, Codable, Sendable {
     case copy
     case clipboard      // empty-selection policy: useClipboard
     case selectAllCopy  // empty-selection policy: selectAll
+    case nothing        // empty-selection policy: insert
     case drop           // text dragged onto a command
     case retry          // re-run with previously captured input
     case test           // Settings "Test" button
@@ -37,17 +38,41 @@ public struct RunRecord: Codable, Sendable, Identifiable, Equatable {
     public var errorMessage: String?
     public var errorDetail: String?
     public var cancelled: Bool
-    /// Present only when "Keep full text in log" is on.
+    /// What a script printed with console.log. On disk only when "Keep full text
+    /// in log" is on, since it can hold the text.
+    public var console: [String]?
+    /// A script or a model wrote the error message or part of it, so it can hold the
+    /// text too.
+    public var errorIsPrivate: Bool?
+    /// What to keep instead of that message.
+    public var errorForLog: String?
+    /// The line of the script with the error.
+    public var errorLine: Int?
+    /// The tools a script used, in the order of their first use.
+    public var tools: [String]?
+    /// Whether "Keep full text in log" was on when it ran. Nil in older records.
+    public var fullText: Bool?
+    /// Present only when `fullText` is on.
     public var inputText: String?
     public var outputText: String?
 
-    public init(id: UUID = UUID(), commandID: UUID, commandName: String, startedAt: Date = Date()) {
+    public init(id: UUID = UUID(), commandID: UUID, commandName: String, startedAt: Date = Date(), fullText: Bool = false) {
         self.id = id
         self.commandID = commandID
         self.commandName = commandName
         self.inputLength = 0
         self.startedAt = startedAt
         self.cancelled = false
+        self.fullText = fullText
+    }
+
+    public mutating func fail(_ error: any Error) {
+        errorMessage = error.localizedDescription
+        errorDetail = String(describing: error)
+        let script = error as? ScriptError
+        errorLine = script?.line
+        errorForLog = script?.forLog ?? (error as? ProviderError)?.forLog
+        errorIsPrivate = script?.isFromScript == true || errorForLog != nil ? true : nil
     }
 
     public var succeeded: Bool { errorMessage == nil && !cancelled && outcome != nil }
@@ -56,12 +81,19 @@ public struct RunRecord: Codable, Sendable, Identifiable, Equatable {
         finishedAt.map { $0.timeIntervalSince(startedAt) }
     }
 
-    /// The copy written to disk: text fields dropped unless `keepText`.
+    /// The copy written to disk. It has the text only if the setting is on now and
+    /// was when the command ran: turning it on must not write what ran before.
     public func persisted(keepText: Bool) -> RunRecord {
         var r = self
-        if !keepText {
+        if !keepText || fullText == false {
             r.inputText = nil
             r.outputText = nil
+            r.console = nil
+            if r.errorIsPrivate == true {
+                r.errorMessage = r.errorForLog.map { "\($0)\(r.errorLine.map { " (line \($0))" } ?? "")" }
+                    ?? "The script failed\(r.errorLine.map { " on line \($0)" } ?? ""). Its message isn't kept in the log."
+                r.errorDetail = nil
+            }
         }
         return r
     }

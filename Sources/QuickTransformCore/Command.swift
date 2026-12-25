@@ -16,6 +16,18 @@ public enum EmptySelectionPolicy: String, Codable, Sendable, CaseIterable {
     case abort
     case useClipboard
     case selectAll
+    /// Runs with an empty text and writes the result at the caret, for snippets.
+    case insert
+
+    /// Its name in the editor.
+    public var label: String {
+        switch self {
+        case .abort: "Show an error"
+        case .useClipboard: "Use the clipboard"
+        case .selectAll: "Select all, then run"
+        case .insert: "Insert the result"
+        }
+    }
 }
 
 public enum ProviderID: String, Codable, Sendable, CaseIterable {
@@ -153,38 +165,31 @@ private struct LegacyPrompt: Decodable {
     }
 }
 
-/// Selection on stdin, stdout as the result. Modeled so the config format is
-/// stable, but not runnable in v1 (design §14 Q2, plan "Later").
-public struct ShellAction: Codable, Sendable, Equatable {
-    public var command: String
-    public var workingDirectory: String?
-
-    public init(command: String, workingDirectory: String? = nil) {
-        self.command = command
-        self.workingDirectory = workingDirectory
-    }
-}
-
 public enum Action: Sendable, Equatable {
     case prompt(PromptAction)
-    case shell(ShellAction)
+    case script(ScriptAction)
 
     public var prompt: PromptAction? {
         if case .prompt(let p) = self { return p }
+        return nil
+    }
+
+    public var script: ScriptAction? {
+        if case .script(let s) = self { return s }
         return nil
     }
 }
 
 extension Action: Codable {
     enum TypeKey: String, CodingKey { case type }
-    enum Kind: String, Codable { case prompt, shell }
+    enum Kind: String, Codable { case prompt, script }
 
     /// The action is a flat object: `{"type": "prompt", "provider": …}`.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: TypeKey.self)
         switch try c.decode(Kind.self, forKey: .type) {
         case .prompt: self = .prompt(try PromptAction(from: decoder))
-        case .shell: self = .shell(try ShellAction(from: decoder))
+        case .script: self = .script(try ScriptAction(from: decoder))
         }
     }
 
@@ -194,8 +199,8 @@ extension Action: Codable {
         case .prompt(let p):
             try c.encode(Kind.prompt, forKey: .type)
             try p.encode(to: encoder)
-        case .shell(let s):
-            try c.encode(Kind.shell, forKey: .type)
+        case .script(let s):
+            try c.encode(Kind.script, forKey: .type)
             try s.encode(to: encoder)
         }
     }

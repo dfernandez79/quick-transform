@@ -141,7 +141,7 @@ public enum OpenRouterAPI {
         let text = message.content?.string ?? ""
         if text.isEmpty {
             if choice.finish_reason == "length" {
-                throw ProviderError.modelError("The model used its whole token budget before answering. Raise max tokens or lower the effort.")
+                throw ProviderError.outOfTokens
             }
             throw ProviderError.badResponse("empty content")
         }

@@ -150,9 +150,53 @@ Legend: `[ ]` todo · `(Core)` = `QuickTransformCore` package, unit tested · `(
 
 **Exit:** A notarized build installs on a clean Mac, and the matrix passes.
 
+## Phase 10: Scripts, engine and model
+
+Design §7.3. Core work is test-first.
+
+- [x] Delete the unused `shell` action: `ShellAction`, its validation issue, its messages and its tests. No conversion of old entries.
+- [x] Vendor QuickJS-ng as a C target, pinned to a release, with its license and a note on how to update it.
+- [x] `ScriptAction` and `Permission` (Core): lines or a string, permissions, hosts. Saving always writes lines.
+- [x] `ScriptEngine`: load the module, call its default export, await promises, convert strings, bytes and objects. Stop on timeout, cancel or the memory limit. Errors carry the line number.
+- [x] Results (Core): a string, `{ type, data }`, or a list, replacing `ModelResult`'s text-or-image choice. Reject unknown types.
+- [x] Approval (Core logic, kept in `LocalState`): a fingerprint of the script, permissions and hosts, and the rules for edits inside and outside the app.
+- [x] `RunCoordinator`: run scripts that use only the selection, and refuse unapproved ones.
+- [x] Check that the idle app uses no more memory than before. (13 MB before and after, release builds in the VM.)
+
+**Exit:** A script in config.json that uppercases the selection works in TextEdit once approved. An endless loop stops at the timeout and with ✕. Changing the script by hand blocks it until it is approved again.
+
+## Phase 11: Scripts, editor and approval
+
+- [x] Two tabs, with the "Transform with" menu, for prompts too.
+- [x] Code editor: monospaced, syntax colors, no smart quotes, its own undo.
+- [x] Permission switches, the hosts field, and warnings for names that are switched off.
+- [x] Approval: the "needs approval" pill with **Review**, and the review window with what changed.
+- [x] `console.log` and the tools used in the Log window.
+
+**Exit:** A script can be written, allowed and run without touching JSON. A command copied from another Mac can be reviewed and approved.
+
+## Phase 12: Scripts, context and tools
+
+- [x] Context fields, read before the script starts and only when allowed.
+- [x] `generateText` and `generateImage`, through the existing providers.
+- [x] `runCommand`, with loop detection, one shared timeout, and the rename warning.
+- [x] `shell`: login shell, text and bytes, and ending every process it started on stop.
+- [x] `fetch`, with host checks that also apply to redirects. `https` only: App Transport Security blocks plain `http`, and local addresses get no exception.
+
+**Exit:** One script calls a model, another command, the network and the shell. Each fails with a clear message when its switch is off. Cancelling leaves no process running.
+
+## Phase 13: Scripts, clipboard formats
+
+- [x] Write any type macOS knows, several formats as one item, and source text for text formats (design §10).
+- [x] The success pill shows a thumbnail when one of the formats is an image.
+- [x] Try pasting an SVG, a PNG and both together in several apps, and record the results in `docs/app-matrix.md`.
+- [x] Example scripts in the README, including Mermaid to PNG run with the real `mmdc`.
+
+**Exit:** The Mermaid example puts a diagram with its labels on the clipboard, and it pastes as an image.
+
 ## Later (not v1)
 
-- `ShellAction`: selection on stdin, stdout as the result, with an environment and working-directory config.
+- For scripts: an Insert… menu, a Try it button, imports, and running the engine in a helper process.
 - Concurrent runs, each with its own pill.
 - Streaming tokens into the pill as a live preview.
 - Pasting image results directly into rich-text targets.
@@ -163,6 +207,6 @@ Legend: `[ ]` todo · `(Core)` = `QuickTransformCore` package, unit tested · `(
 
 See design.md §14. The ones that change scope most:
 
-1. Shell commands in v1?
+1. ~~Shell commands in v1?~~ Settled: only from scripts (design §7.3).
 2. Meaning of "context configuration".
 3. Whether App Store distribution is required.

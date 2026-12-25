@@ -238,7 +238,7 @@ struct ProviderTests {
     }
 
     @Test func runRecordDropsTextUnlessKept() throws {
-        var r = RunRecord(commandID: UUID(), commandName: "c")
+        var r = RunRecord(commandID: UUID(), commandName: "c", fullText: true)
         r.inputText = "secret"
         r.outputText = "out"
         #expect(r.persisted(keepText: false).inputText == nil)

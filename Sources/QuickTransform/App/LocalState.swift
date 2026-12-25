@@ -15,6 +15,21 @@ final class LocalState {
     var debugReadMethod: ReadMethod? { didSet { defaults.set(debugReadMethod?.rawValue, forKey: Keys.read) } }
     var debugWriteMethod: WriteMethod? { didSet { defaults.set(debugWriteMethod?.rawValue, forKey: Keys.write) } }
 
+    /// The scripts approved on this Mac (docs/adr/0002). Read each time, because
+    /// it is small and seldom needed.
+    var approvals: ScriptApprovals {
+        get {
+            access(keyPath: \.approvals)
+            return defaults.data(forKey: ScriptApprovals.defaultsKey)
+                .flatMap { try? JSONDecoder().decode(ScriptApprovals.self, from: $0) } ?? ScriptApprovals()
+        }
+        set {
+            withMutation(keyPath: \.approvals) {
+                defaults.set(try? JSONEncoder().encode(newValue), forKey: ScriptApprovals.defaultsKey)
+            }
+        }
+    }
+
     private enum Keys {
         static let paused = "shortcutsPaused"
         static let fullText = "keepFullTextInLog"

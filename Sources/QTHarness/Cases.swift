@@ -277,6 +277,35 @@ enum Cases {
         return r
     }
 
+    /// What a model says when it fails can quote the text, so it stays out of both logs.
+    static func modelErrorIsPrivate(fixtures: Fixtures, textEdit: Target) -> CaseResult {
+        var r = CaseResult(target: "TextEdit", test: "a model's error message isn't logged", status: .setupFailed, detail: "")
+        do { try HarnessConfig.install(read: .auto, write: .paste) } catch { r.detail = "config: \(error)"; return r }
+        guard Driver.chooseMenuItem("Force provider error") else { r.detail = "no menu item"; return r }
+        defer { _ = Driver.chooseMenuItem("Force provider error") }
+        Driver.pause(ms: 500)
+        if let why = textEdit.prepare(fixtures) { r.detail = why; return r }
+        if case .failure(let why) = setUpText() { r.detail = why; return r }
+        let w = RunWatcher()
+        fireSingle()
+        guard let record = w.newRecord(timeout: 10) else { r.detail = "no run"; return r }
+        annotate(&r, record)
+        Driver.pause(ms: 2000) // the system log takes a moment
+        let p = Process(), pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/log")
+        p.arguments = ["show", "--last", "1m", "--style", "compact", "--predicate", "subsystem == 'app.quicktransform'"]
+        p.standardOutput = pipe
+        do { try p.run() } catch { r.detail = "log: \(error)"; return r }
+        let system = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        p.waitUntilExit()
+        let disk = record.errorMessage == "The model failed." && record.errorDetail == nil
+        let unified = system.contains("The model failed.") && !system.contains("Forced error")
+        r.status = disk && unified ? .pass : .fail
+        r.detail = "log file \(disk ? "clean" : "HAS IT"); system log \(unified ? "clean" : "HAS IT, OR NO ENTRY")"
+        if let last = Driver.pillButtons().last { Driver.click(last.point) } // Dismiss
+        return r
+    }
+
     // MARK: Chooser (TextEdit)
 
     static func chooser(fixtures: Fixtures, textEdit: Target) -> [CaseResult] {

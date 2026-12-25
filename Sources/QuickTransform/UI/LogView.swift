@@ -70,10 +70,12 @@ private struct RecordDetail: View {
                 row("Captured with", record.captureMethod?.rawValue ?? "—")
                 row("Input length", "\(record.inputLength) characters")
             }
-            Section("Provider") {
-                row("Provider", record.provider?.rawValue ?? "—")
-                if let m = record.model { row("Model", m) }
-                if let e = record.effort { row("Effort", e.rawValue) }
+            if let provider = record.provider {
+                Section("Provider") {
+                    row("Provider", provider.rawValue)
+                    if let m = record.model { row("Model", m) }
+                    if let e = record.effort { row("Effort", e.rawValue) }
+                }
             }
             Section("Output") {
                 row("Delivered by", record.outputMethod?.rawValue ?? "—")
@@ -85,6 +87,15 @@ private struct RecordDetail: View {
                     Text(message).foregroundStyle(.red).textSelection(.enabled)
                     if let detail = record.errorDetail, detail != message {
                         Text(detail).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                    }
+                }
+            }
+            if record.tools != nil || record.console != nil {
+                Section("Script") {
+                    if let tools = record.tools { row("Tools used", tools.joined(separator: ", ")) }
+                    if let console = record.console {
+                        Text(console.joined(separator: "\n")).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }

@@ -26,6 +26,13 @@ final class ActionMenuItem: NSMenuItem {
 final class StatusMenu: NSObject, NSMenuDelegate {
     private let model: AppModel
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    /// Nil outside the .app bundle, as with `swift run`.
+    private let idleIcon: NSImage? = {
+        let image = NSImage(named: "MenuBarIcon")
+        image?.size = NSSize(width: 20, height: 20)
+        image?.isTemplate = true // macOS picks its color
+        return image
+    }()
 
     init(model: AppModel) {
         self.model = model
@@ -39,15 +46,17 @@ final class StatusMenu: NSObject, NSMenuDelegate {
 
     /// Runs again whenever something it read changes.
     private func updateIcon() {
-        let (symbol, label) = withObservationTracking {
+        let (symbol, label): (String?, String) = withObservationTracking {
             if model.coordinator.isRunning { return ("ellipsis.circle.fill", "Quick Transform, running") }
             if model.local.shortcutsPaused { return ("pause.circle", "Quick Transform, paused") }
-            return ("wand.and.sparkles", "Quick Transform")
+            return (nil, "Quick Transform")
         } onChange: { [weak self] in
             // Called before the new value is set, so read it a moment later.
             Task { @MainActor in self?.updateIcon() }
         }
-        item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        item.button?.image = symbol == nil && idleIcon != nil
+            ? idleIcon
+            : NSImage(systemSymbolName: symbol ?? "wand.and.sparkles", accessibilityDescription: label)
         item.button?.setAccessibilityLabel(label)
     }
 

@@ -24,6 +24,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/QuickTransform" "$APP/Contents/MacOS/QuickTransform"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+cp "$ROOT/Resources/MenuBarIcon.pdf" "$APP/Contents/Resources/MenuBarIcon.pdf"
 
 codesign --force --options runtime --timestamp=none \
   --entitlements "$ROOT/Resources/QuickTransform.entitlements" \

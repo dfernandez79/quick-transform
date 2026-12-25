@@ -286,6 +286,55 @@ struct ScriptCases {
         return r
     }
 
+    // MARK: Snippets in every app
+
+    /// Runs a snippet with nothing selected: before the last word, or in an empty field.
+    static func insertsSnippet(_ target: Target, _ fixtures: Fixtures, emptyField: Bool) -> CaseResult {
+        var r = CaseResult(target: target.name, test: emptyField ? "snippet in an empty field" : "snippet at the caret", status: .setupFailed, detail: "")
+        do { try install([snippet]) } catch { r.detail = "config: \(error)"; return r }
+        if let why = target.prepare(fixtures) { r.detail = why; return r }
+        guard case .success(let base) = Cases.setUpText() else { r.detail = "could not type and select the text"; return r }
+        var expected = "[]"
+        if emptyField {
+            Driver.cmd(.a)
+            Driver.press(.delete)
+        } else {
+            Driver.press(.left) // to the start of the selected word
+            expected = base.text.dropLast(base.word.count) + "[]" + base.word
+        }
+        Driver.pause(ms: 300)
+        Driver.setClipboard(Cases.sentinel)
+        let watcher = RunWatcher()
+        Cases.fireSingle()
+        let record = watcher.newRecord(timeout: 15)
+        Cases.annotate(&r, record)
+        Driver.screenshot("snippet-\(target.name.filter(\.isLetter))")
+        Driver.pause(ms: 700)
+        let restored = Driver.clipboard == Cases.sentinel
+        let text = Driver.readAll()?.trimmingCharacters(in: .newlines)
+        r.status = record?.captureMethod == .nothing && record?.outcome == .replaced && text == expected && restored ? .pass : .fail
+        r.detail = "text \"\(text ?? "nil")\", expected \"\(expected)\", clipboard \(restored ? "restored" : "NOT RESTORED")"
+            + (record?.errorMessage.map { " [error: \($0)]" } ?? "")
+        return r
+    }
+
+    /// Nowhere to insert it: the snippet goes to the clipboard.
+    static func copiesSnippet(_ target: Target, _ fixtures: Fixtures) -> CaseResult {
+        var r = CaseResult(target: target.name, test: "snippet without a field", status: .setupFailed, detail: "")
+        do { try install([snippet]) } catch { r.detail = "config: \(error)"; return r }
+        if let why = target.prepare(fixtures) { r.detail = why; return r }
+        Driver.setClipboard(Cases.sentinel)
+        let watcher = RunWatcher()
+        Cases.fireSingle()
+        let record = watcher.newRecord(timeout: 15)
+        Cases.annotate(&r, record)
+        Driver.pause(ms: 700)
+        let clipboard = Driver.clipboard
+        r.status = record?.captureMethod == .nothing && record?.outcome == .copiedFallback && clipboard == "[]" ? .pass : .fail
+        r.detail = "clipboard \"\(clipboard ?? "nil")\"" + (record?.errorMessage.map { " [error: \($0)]" } ?? "")
+        return r
+    }
+
     // MARK: Editor and approval
 
     /// Runs the first command, and says if the word is now in uppercase, with `suffix`.

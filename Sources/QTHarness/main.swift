@@ -126,16 +126,30 @@ if only == nil || !only!.isDisjoint(with: ["scripts", "scripts-ui", "scripts-too
     Driver.quit("com.apple.TextEdit")
 }
 
+let rich = Target(name: "TextEdit (rich text)", bundleID: "com.apple.TextEdit", kind: .editable) { f in
+    guard Driver.open(f.richFile, app: "TextEdit"), Driver.wait(10, { Driver.focusedRole() == "AXTextArea" }) else { return "could not open TextEdit" }
+    return nil
+}
 if only == nil || only!.contains("paste") || only!.contains("paste-rich") {
-    let rich = Target(name: "TextEdit (rich text)", bundleID: "com.apple.TextEdit", kind: .editable) { f in
-        guard Driver.open(f.richFile, app: "TextEdit"), Driver.wait(10, { Driver.focusedRole() == "AXTextArea" }) else { return "could not open TextEdit" }
-        return nil
-    }
     let names: Set = ["Notes", "Safari contenteditable", "Chrome contenteditable", "VS Code"]
     for t in [rich] + targets.filter({ names.contains($0.name) }) where t.installed && (only?.contains("paste-rich") != true || t.name == rich.name) {
         _ = t.prepare(fixtures) // warm-up, as above
         Driver.pause(ms: 3000)
         record(ScriptCases.paste(t, fixtures))
+        Driver.quit(t.bundleID)
+    }
+}
+
+if only == nil || only!.contains("snippets") {
+    // Preview and Terminal start with nothing selected. The Safari page doesn't.
+    for t in targets + [rich] where t.installed && t.name != "Safari page text" {
+        _ = t.prepare(fixtures) // warm-up, as above
+        Driver.pause(ms: 3000)
+        if t.kind == .editable {
+            for empty in [false, true] { record(ScriptCases.insertsSnippet(t, fixtures, emptyField: empty)) }
+        } else {
+            record(ScriptCases.copiesSnippet(t, fixtures))
+        }
         Driver.quit(t.bundleID)
     }
 }

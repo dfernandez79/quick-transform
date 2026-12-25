@@ -105,6 +105,14 @@ Pass text to the shell through `stdin`, as here. Text placed inside the command 
 export default (input) => `[${input.selection}](${input.url})`;
 ```
 
+**A snippet**, with "When nothing is selected" set to "Insert the result" in the Behavior tab:
+
+```js
+export default () => "Kind regards,\nThe support team";
+```
+
+The script runs with an empty `input.selection`, and the text goes in where the caret is. If text is selected, it is replaced. In `config.json` the setting is `"emptySelection": "insert"`, next to `action`.
+
 **Approval.** Each Mac approves the scripts it runs. A script you write in the app is approved. One that arrives in `config.json`, or changes there, doesn't run until you review and allow it. The approval covers that exact script, its switches, its hosts and its "When nothing is selected" setting.
 
 In `config.json` a script is a list of lines (one string works too):

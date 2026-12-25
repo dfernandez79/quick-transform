@@ -8,6 +8,7 @@ struct ScriptCases {
     let fixtures: Fixtures
     let textEdit: Target
 
+    enum Start { case wordSelected, caretAtEnd, emptyField }
     enum Approval { case approved, missing, changedAfterwards }
 
     static func setApprovals(_ approvals: ScriptApprovals) {
@@ -54,16 +55,25 @@ struct ScriptCases {
     }
 
     /// Types text, selects its last word, runs the first command, and checks what happened.
-    func test(_ name: String, _ commands: [Command], approval: Approval = .approved, approving: (Command) -> Bool = { _ in true }, wait: Double = 15,
+    func test(_ name: String, _ commands: [Command], start: Start = .wordSelected, approval: Approval = .approved, approving: (Command) -> Bool = { _ in true }, wait: Double = 15,
               during: () -> Void = {}, _ check: (Outcome) -> (Bool, String)) -> CaseResult {
         var r = CaseResult(target: "TextEdit", test: "script: \(name)", status: .setupFailed, detail: "")
         do { try Self.install(commands, approval: approval, approving: approving) } catch { r.detail = "config: \(error)"; return r }
         if let why = textEdit.prepare(fixtures) { r.detail = why; return r }
-        let base: Cases.Baseline
+        var base: Cases.Baseline
         switch Cases.setUpText() {
         case .failure(let why): r.detail = why; return r
         case .success(let b): base = b
         }
+        switch start {
+        case .wordSelected: break
+        case .caretAtEnd: Driver.cmd(.right)
+        case .emptyField:
+            Driver.cmd(.a)
+            Driver.press(.delete)
+            base = Cases.Baseline(text: "", word: "")
+        }
+        Driver.pause(ms: 200)
         Driver.setClipboard(Cases.sentinel)
         let watcher = RunWatcher()
         Cases.fireSingle()
@@ -383,6 +393,12 @@ struct ScriptCases {
     // MARK: Engine and approval
 
     static let upper = "export default function (input) {\n  return input.selection.toUpperCase();\n}"
+    /// Shows what it was given between brackets.
+    static var snippet: Command {
+        var command = command("export default ({ selection }) => `[${selection}]`")
+        command.emptySelection = .insert
+        return command
+    }
     static let loop = "export default () => { for (;;) {} }"
 
     func engine() -> [CaseResult] {
@@ -390,6 +406,16 @@ struct ScriptCases {
             test("replaces the selection", [Self.command(Self.upper)]) { o in
                 (o.record?.outcome == .replaced && o.replaced(with: o.base.word.uppercased()) && o.clipboard == Cases.sentinel,
                  "text \"\(o.text ?? "nil")\", clipboard \(o.clipboard == Cases.sentinel ? "restored" : "NOT RESTORED")")
+            },
+            test("inserts a snippet at the caret", [Self.snippet], start: .caretAtEnd) { o in
+                (o.record?.outcome == .replaced && o.record?.captureMethod == .nothing && o.text == o.base.text + "[]" && o.clipboard == Cases.sentinel,
+                 "text \"\(o.text ?? "nil")\", clipboard \(o.clipboard == Cases.sentinel ? "restored" : "NOT RESTORED")")
+            },
+            test("inserts a snippet in an empty field", [Self.snippet], start: .emptyField) { o in
+                (o.record?.captureMethod == .nothing && o.text == "[]" && o.clipboard == Cases.sentinel, "text \"\(o.text ?? "nil")\"")
+            },
+            test("a snippet command with text selected", [Self.snippet]) { o in
+                (o.replaced(with: "[\(o.base.word)]"), "text \"\(o.text ?? "nil")\"")
             },
             test("not approved", [Self.command(Self.upper)], approval: .missing) { o in
                 (o.unchanged && o.record?.errorMessage?.contains("needs your approval") == true, o.unchanged ? "nothing ran" : "TEXT CHANGED")

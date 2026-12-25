@@ -305,7 +305,7 @@ final class RunCoordinator {
             case .showRunning: pill.showRunning(command?.name ?? "Running")
             case .showSuccess(let outcome):
                 switch outcome {
-                case .replaced: pill.showSuccess("Replaced")
+                case .replaced: pill.showSuccess(captured?.method == .nothing ? "Inserted" : "Replaced")
                 case .copied: pill.showSuccess("Copied to clipboard", thumbnail: lastThumbnail())
                 case .copiedFallback: pill.showNotice(pendingNotice ?? "Result copied to clipboard.")
                 }

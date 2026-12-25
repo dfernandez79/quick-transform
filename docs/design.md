@@ -205,7 +205,10 @@ A dictionary keyed by bundle id records per-app quirks: `preferCopy`, `preferPas
 
 ### 5.2 Empty selection policy (per command)
 
-The options are `abort` (default; error pill "No text selected"), `useClipboard`, and `selectAll`. `selectAll` posts `⌘A` and then captures, which is useful for "fix this whole message" commands.
+The options are `abort` (default; error pill "No text selected"), `useClipboard`, `selectAll`, and `insert`.
+
+- `selectAll` posts `⌘A` and then captures, which is useful for "fix this whole message" commands.
+- `insert` runs the command with an empty text, and the result goes in at the caret. It is meant for scripts that write a snippet, such as today's date. The rest of §5.3 still applies: without an editable field, the result goes to the clipboard. With text selected, the command gets that text and replaces it, as always.
 
 ### 5.3 Replace (write)
 

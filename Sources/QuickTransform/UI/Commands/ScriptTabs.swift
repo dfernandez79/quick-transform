@@ -130,6 +130,7 @@ struct ScriptReviewView: View {
         case .abort: "When nothing is selected, it doesn't run."
         case .useClipboard: "When nothing is selected, it gets what is on the clipboard."
         case .selectAll: "When nothing is selected, it gets all the text."
+        case .insert: "When nothing is selected, it runs without any text."
         }
     }
 

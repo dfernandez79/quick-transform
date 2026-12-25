@@ -276,6 +276,7 @@ struct ScriptApprovalTests {
         #expect(approvals.isApproved(try read(#""emptySelection": "abort","#)))
         #expect(!approvals.isApproved(try read(#""emptySelection": "useClipboard","#)))
         #expect(!approvals.isApproved(try read(#""emptySelection": "selectAll","#)))
+        #expect(!approvals.isApproved(try read(#""emptySelection": "insert","#)))
     }
 
     @Test func changingWhatHappensWhenNothingIsSelected() {

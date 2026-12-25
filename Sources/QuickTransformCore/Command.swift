@@ -16,6 +16,8 @@ public enum EmptySelectionPolicy: String, Codable, Sendable, CaseIterable {
     case abort
     case useClipboard
     case selectAll
+    /// Runs with an empty text and writes the result at the caret, for snippets.
+    case insert
 
     /// Its name in the editor.
     public var label: String {
@@ -23,6 +25,7 @@ public enum EmptySelectionPolicy: String, Codable, Sendable, CaseIterable {
         case .abort: "Show an error"
         case .useClipboard: "Use the clipboard"
         case .selectAll: "Select all, then run"
+        case .insert: "Insert the result"
         }
     }
 }

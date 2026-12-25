@@ -119,7 +119,8 @@ final class SelectionService {
     /// Delay before asking AX again when it first reports an empty selection.
     static let emptyRecheckMs = 150
 
-    /// Design §5.2: abort, use the clipboard, or select all and capture again.
+    /// Design §5.2: abort, use the clipboard, select all and capture
+    /// again, or run with an empty text.
     func applyEmptyPolicy(_ policy: EmptySelectionPolicy, target: inout TargetSnapshot, settings: AppSettings,
                           clipboard: String?) async throws -> CapturedSelection {
         switch policy {
@@ -141,6 +142,8 @@ final class SelectionService {
                 return CapturedSelection(text: text, method: .selectAllCopy)
             }
             throw CaptureError.noSelection
+        case .insert:
+            return CapturedSelection(text: "", method: .nothing)
         }
     }
 }

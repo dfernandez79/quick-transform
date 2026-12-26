@@ -417,6 +417,11 @@ struct ScriptCases {
     /// Not a test: opens Edit Commands on a script that waits for approval, for a
     /// screenshot. One per VM, because taking it makes macOS ask for permission.
     static func show(tab: String) {
+        if tab == "Models" { return showModels() }
+        if tab == "Welcome" {
+            if Driver.chooseMenuItem("Show Welcome Window…", holdingOption: true) { Driver.screenshot("welcome") }
+            return
+        }
         let script = """
         // Draws the selected text as a diagram.
         export default async function (input, tools) {
@@ -437,6 +442,32 @@ struct ScriptCases {
             Driver.perform(Driver.find(kAXRadioButtonRole, tab, in: window))
         }
         Driver.screenshot("tab-\(tab)")
+    }
+
+    /// Not a test either: the model list, and the Settings pages.
+    private static func showModels() {
+        try? install([Command(name: "New command", action: .prompt(PromptAction(provider: .openRouter, prompt: "{{selection}}")))])
+        guard Driver.chooseMenuItem("Edit Commands…"), let window = Driver.appWindow("Edit Commands") else { return }
+        _ = Driver.openApp("Quick Transform")
+        Driver.screenshot("models-1-editor")
+        _ = Driver.openApp("Quick Transform") // the first screenshot's alert takes the focus, which closes a popover
+        Driver.pause(ms: 500)
+        Driver.perform(Driver.find(kAXButtonRole, "Browse…", in: window))
+        Driver.screenshot("models-2-list")
+        Driver.pause(ms: 6000)
+        Driver.type("claude")
+        Driver.screenshot("models-3-search")
+        Driver.press(.escape)
+        Driver.screenshot("models-4-cleared")
+        Driver.press(.escape)
+        Driver.pause(ms: 500)
+        guard Driver.chooseMenuItem("Settings…"), let settings = Driver.appWindow("General") else { return }
+        for page in ["Providers", "Apps"] {
+            Driver.perform(Driver.find(kAXButtonRole, page, in: settings) ?? Driver.find(kAXRadioButtonRole, page, in: settings))
+            Driver.screenshot("models-5-\(page)")
+        }
+        Driver.perform(Driver.find(kAXCheckBoxRole, "Show built-in overrides", in: settings))
+        Driver.screenshot("models-6-built-in")
     }
 
     // MARK: Engine and approval

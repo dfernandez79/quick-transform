@@ -18,7 +18,7 @@ public enum ValidationIssue: Equatable, Sendable, CustomStringConvertible {
         case .emptyName: "The command needs a name."
         case .unknownPlaceholder(let name): "Unknown placeholder {{\(name)}}."
         case .imageOnDevice: "The on-device model returns text only. Choose an OpenRouter image model."
-        case .missingModel: "Choose an OpenRouter model."
+        case .missingModel: "Choose a model."
         case .missingOpenRouterKey: "Add an OpenRouter API key in Settings → Providers."
         case .invalidTimeout: "Timeout must be between 1 and 600 seconds."
         case .permissionOff(let permission): "The script uses something that is off. Turn on “\(permission.label)” in Behavior."

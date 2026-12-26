@@ -64,17 +64,6 @@ struct ProvidersPage: View {
                     LabeledContent("Usage:", value: usage.formatted(.currency(code: "USD")))
                 }
             }
-            LabeledContent("Model list:") {
-                VStack(alignment: .leading) {
-                    if let c = model.catalog.catalog {
-                        Text("\(c.textModels.count) text and \(c.imageModels.count) image models, updated \(c.fetchedAt.formatted(.relative(presentation: .named)))")
-                    } else {
-                        Text("Not loaded")
-                    }
-                    Button("Refresh") { Task { await model.catalog.refreshIfStale(force: true) } }
-                        .disabled(model.catalog.isLoading)
-                }
-            }
             GroupDivider()
             LabeledContent("Apple Intelligence:") {
                 VStack(alignment: .leading) {
@@ -88,7 +77,6 @@ struct ProvidersPage: View {
                 }
             }
         }
-        .onAppear { model.catalog.load() }
     }
 
     private func verify() {
@@ -151,13 +139,20 @@ struct BehaviorPage: View {
 
 struct AppsPage: View {
     @Environment(AppModel.self) private var model
+    @State private var showBuiltIn = false
+
+    /// A built-in override that was changed is the user's, so it always shows.
+    private var shown: [String] {
+        let settings = model.store.fileSettings
+        return settings.appOverrides.keys.filter { showBuiltIn || !settings.isBuiltIn($0) }.sorted()
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Change how Quick Transform reads and writes text in specific apps.")
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(model.store.fileSettings.appOverrides.keys.sorted(), id: \.self) { bundleID in
+                    ForEach(shown, id: \.self) { bundleID in
                         OverrideRow(bundleID: bundleID, builtIn: model.store.fileSettings.isBuiltIn(bundleID), override: Binding(
                             get: { model.store.fileSettings.appOverrides[bundleID] ?? AppOverride() },
                             set: { o in model.store.update { $0.settings.appOverrides[bundleID] = o } }),
@@ -173,7 +168,12 @@ struct AppsPage: View {
             .background(Color(nsColor: .controlBackgroundColor))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
-            Button("Add App…") { addApp() }
+            .overlay { if shown.isEmpty { Text("No apps added").foregroundStyle(.secondary) } }
+            HStack {
+                Button("Add App…") { addApp() }
+                Spacer()
+                Toggle("Show built-in overrides", isOn: $showBuiltIn).toggleStyle(.checkbox)
+            }
             Hint("Clipboard-only apps never get a paste: results go to the clipboard. Terminals are clipboard-only by default, because pasting can run commands.")
         }
     }
@@ -185,6 +185,8 @@ struct AppsPage: View {
         panel.prompt = "Add"
         guard panel.runModal() == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier else { return }
         model.store.update { $0.settings.appOverrides[id] = $0.settings.appOverrides[id] ?? AppOverride() }
+        // Or adding a terminal would seem to do nothing.
+        if model.store.fileSettings.isBuiltIn(id) { showBuiltIn = true }
     }
 }
 

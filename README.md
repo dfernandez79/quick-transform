@@ -133,7 +133,7 @@ The names for `permissions` are `app`, `url`, `clipboard`, `surroundingText`, `m
 `config.json` holds only your commands and settings, so it is safe to commit to a public repository:
 
 - **API keys** live in the macOS Keychain, never in the file.
-- **This Mac's state** stays out of the file: Pause Shortcuts, "Keep full text in the run log", and the Debug menu's read and write methods are stored in the app's local preferences.
+- **This Mac's state** stays out of the file: Pause Shortcuts, "Keep full text in the run log", and the read and write methods of the Debug menu (hold ⌥ while opening the menu bar icon) are stored in the app's local preferences.
 - **Script approvals** are kept on each Mac, so a script from your dotfiles asks once on every Mac.
 - **Built-in app overrides** (the terminals that only get clipboard output) are not written. Only overrides you add or change are.
 

@@ -89,7 +89,7 @@ The menu-bar icon reflects the current state: idle, or running with an activity 
 - Copy last result.
 - Recent runs, which opens the log.
 - Pause shortcuts
-- Debug, with read and write overrides for this Mac, a fake provider, and the welcome window.
+- Debug, with read and write overrides for this Mac, a fake provider, and the welcome window. It only appears when the menu is opened with `⌥` held, in release builds too.
 - Quit
 
 ### 3.5 Commands panel
@@ -112,7 +112,7 @@ The editor shows what identifies the command at the top, and the rest in two tab
 
 - **Top.** The command's name is the only visible title: the window hides its own. Clicking it turns it into a text field. Beside it is the Enabled switch, and below it the shortcut.
 - **Transformation.** One menu chooses what does the work: Apple on device, OpenRouter, or JavaScript.
-  - For an AI model: the model and reasoning effort (OpenRouter only), then the prompt, with a menu that inserts placeholders at the cursor.
+  - For an AI model: the model and reasoning effort (OpenRouter only), then the prompt. Below it are a note that says if the text leaves the Mac, and a menu that inserts placeholders at the cursor. **Browse…** opens the model list, with a search field, a refresh button, and how many models there are and when they were updated.
   - For JavaScript: a monospaced editor with syntax colors. Errors show their line number. A line below it lists what the script can use.
 - **Behavior.** Where the result goes, what to do when nothing is selected, and the timeout. Prompts add text or image, and the clean-up options. Scripts add a switch for each permission (§7.3).
 
@@ -534,7 +534,7 @@ A standard macOS settings window (AppKit's toolbar tab style): an icon per page,
 | **General** | Launch at login, pill position (small pictures of the screen, like Appearance in System Settings), permissions status with "Open System Settings" buttons, config file location ("Reveal in Finder"). |
 | **Providers** | OpenRouter key (Keychain), "Verify Key" button, credit balance (if the API exposes it), Apple Intelligence availability status. |
 | **Behavior** | Read and write method defaults, copy/paste timeouts, results. |
-| **Apps** | Per-app overrides. |
+| **Apps** | Per-app overrides. The built-in ones show only with "Show built-in overrides" on, unless they were changed. |
 
 ## 13. Testing strategy
 

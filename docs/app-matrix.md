@@ -1,6 +1,6 @@
 # App matrix (plan Phase 1 and Phase 9)
 
-Status: **in progress.** First results 2026-11-27 (default strategy: AX read, then ⌘C fallback; paste write). Fill in the rest by hand on a Mac with Accessibility granted. Use the menu bar's **Debug** submenu to force each read method (AX, then ⌘C, or always ⌘C) and each write method (paste or AX write). Its **Fake provider** toggle gives a 2-second uppercase transform that needs no model.
+Status: **in progress.** First results 2026-11-27 (default strategy: AX read, then ⌘C fallback; paste write). Fill in the rest by hand on a Mac with Accessibility granted. Use the menu bar's **Debug** submenu (hold ⌥ while opening the menu) to force each read method (AX, then ⌘C, or always ⌘C) and each write method (paste or AX write). Its **Fake provider** toggle gives a 2-second uppercase transform that needs no model.
 
 Legend: ✅ works · ❌ fails · ⚠️ works with a caveat (add a note) · — not applicable
 

@@ -7,7 +7,8 @@ import CoreGraphics
 /// Events come from the HID-state source and carry no user-data marker, so
 /// Quick Transform treats them exactly like a person typing. Chords never
 /// leave a modifier logically held: modifiers ride on the key event's flags,
-/// and no modifier key-down is ever posted.
+/// and no modifier key-down is ever posted. Opening the Debug menu is the one
+/// exception (`openMenu`).
 enum Driver {
     // The harness is single-threaded.
     nonisolated(unsafe) static let source = CGEventSource(stateID: .hidSystemState)
@@ -333,14 +334,38 @@ enum Driver {
         el.map { AXUIElementPerformAction($0, kAXPressAction as CFString) == .success } ?? false
     }
 
-    /// Chooses an item of Quick Transform's menu bar menu.
-    static func chooseMenuItem(_ title: String) -> Bool {
+    /// Opens Quick Transform's menu bar menu. With ⌥ held it has the Debug submenu.
+    private static func openMenu(holdingOption: Bool) -> AXUIElement? {
         guard let app = appElement("app.quicktransform"), let bar = attr(app, "AXExtrasMenuBar"),
-              let item = children(bar as! AXUIElement).first else { return false }
+              let item = children(bar as! AXUIElement).first else { return nil }
         // Returns an error although it works: the menu keeps the app busy.
         AXUIElementSetMessagingTimeout(item, 0.5)
+        if holdingOption { option(down: true) }
         perform(item)
-        guard let entry = find(kAXMenuItemRole, title, in: item) else { return false }
+        if holdingOption { option(down: false) }
+        return item
+    }
+
+    private static func option(down: Bool) {
+        let e = CGEvent(keyboardEventSource: source, virtualKey: 58, keyDown: down)
+        e?.flags = down ? .maskAlternate : []
+        e?.post(tap: .cghidEventTap)
+        pause(ms: 100)
+    }
+
+    /// Opens the menu, says if it has the item, and closes it.
+    static func menuHas(_ title: String, holdingOption: Bool = false) -> Bool {
+        guard let item = openMenu(holdingOption: holdingOption) else { return false }
+        defer {
+            press(.escape)
+            pause(ms: 300)
+        }
+        return find(kAXMenuItemRole, title, in: item) != nil
+    }
+
+    static func chooseMenuItem(_ title: String, holdingOption: Bool = false) -> Bool {
+        guard let item = openMenu(holdingOption: holdingOption),
+              let entry = find(kAXMenuItemRole, title, in: item) else { return false }
         AXUIElementSetMessagingTimeout(entry, 0.5)
         perform(entry)
         return true

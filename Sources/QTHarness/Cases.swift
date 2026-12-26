@@ -277,12 +277,26 @@ enum Cases {
         return r
     }
 
+    /// The Debug menu shows only with ⌥, and opens the welcome window.
+    static func debugMenu() -> CaseResult {
+        var r = CaseResult(target: "Menu bar", test: "Debug menu only with ⌥", status: .fail, detail: "")
+        let quit = Driver.menuHas("Quit Quick Transform") // it did open
+        let without = Driver.menuHas("Debug")
+        let with = Driver.menuHas("Debug", holdingOption: true)
+        let after = Driver.menuHas("Debug")
+        let welcome = Driver.chooseMenuItem("Show Welcome Window…", holdingOption: true) && Driver.appWindow("Welcome to Quick Transform") != nil
+        if welcome { Driver.cmd(.w); Driver.pause(ms: 500) }
+        r.status = quit && !without && with && !after && welcome ? .pass : .fail
+        r.detail = "menu opened: \(quit); Debug without ⌥: \(without), with ⌥: \(with), without it again: \(after); welcome window: \(welcome)"
+        return r
+    }
+
     /// What a model says when it fails can quote the text, so it stays out of both logs.
     static func modelErrorIsPrivate(fixtures: Fixtures, textEdit: Target) -> CaseResult {
         var r = CaseResult(target: "TextEdit", test: "a model's error message isn't logged", status: .setupFailed, detail: "")
         do { try HarnessConfig.install(read: .auto, write: .paste) } catch { r.detail = "config: \(error)"; return r }
-        guard Driver.chooseMenuItem("Force provider error") else { r.detail = "no menu item"; return r }
-        defer { _ = Driver.chooseMenuItem("Force provider error") }
+        guard Driver.chooseMenuItem("Force provider error", holdingOption: true) else { r.detail = "no menu item"; return r }
+        defer { _ = Driver.chooseMenuItem("Force provider error", holdingOption: true) }
         Driver.pause(ms: 500)
         if let why = textEdit.prepare(fixtures) { r.detail = why; return r }
         if case .failure(let why) = setUpText() { r.detail = why; return r }

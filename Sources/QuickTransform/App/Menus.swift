@@ -80,7 +80,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(ActionMenuItem("Recent Runs…") { model.openLog(selecting: model.runLog.records.last?.id) })
         let paused = model.local.shortcutsPaused
         menu.addItem(ActionMenuItem("Pause Shortcuts", checked: paused) { model.setPaused(!paused) })
-        menu.addItem(submenu("Debug", debugItems()))
+        // For troubleshooting: only when the menu is opened with ⌥ held.
+        if NSEvent.modifierFlags.contains(.option) { menu.addItem(submenu("Debug", debugItems())) }
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem("Quit Quick Transform", key: "q") { NSApp.terminate(nil) })
     }

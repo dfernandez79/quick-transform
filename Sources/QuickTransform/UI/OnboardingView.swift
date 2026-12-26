@@ -13,9 +13,10 @@ enum OnboardingPage: Int, CaseIterable {
         }
     }
 
-    var symbol: String {
+    /// Nil for the first page, which shows the app's icon.
+    var symbol: String? {
         switch self {
-        case .welcome: "wand.and.sparkles"
+        case .welcome: nil
         case .accessibility: "accessibility"
         case .openRouterKey: "key"
         case .tryIt: "character.cursor.ibeam"
@@ -42,6 +43,7 @@ struct OnboardingView: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable var state: OnboardingState
     let close: () -> Void
     @State private var key = ""
@@ -50,10 +52,16 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 18) {
-                Image(systemName: state.page.symbol)
-                    .font(.system(size: iconSize, weight: .light))
-                    .foregroundStyle(.tint)
-                    .accessibilityHidden(true)
+                Group {
+                    if let symbol = state.page.symbol {
+                        Image(systemName: symbol)
+                            .font(.system(size: iconSize, weight: .light))
+                            .foregroundStyle(.tint)
+                    } else {
+                        appIcon
+                    }
+                }
+                .accessibilityHidden(true)
                 VStack(spacing: 8) {
                     Text(state.page.title)
                         .font(.system(size: state.page == .welcome ? 28 : 24, weight: .bold))
@@ -77,9 +85,19 @@ struct OnboardingView: View {
         .frame(width: Self.size.width, height: Self.size.height)
     }
 
+    /// macOS gives an app only the light version of its icon, so the dark one is a
+    /// file made by scripts/bundle.sh. It has no margin, unlike the app's icon.
+    @ViewBuilder private var appIcon: some View {
+        if colorScheme == .dark, let dark = NSImage(named: "AppIconDark") {
+            Image(nsImage: dark).resizable().frame(width: 104, height: 104).padding((iconSize - 104) / 2)
+        } else {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: iconSize, height: iconSize)
+        }
+    }
+
     private var iconSize: CGFloat {
         switch state.page {
-        case .welcome: 76
+        case .welcome: 128
         case .accessibility, .openRouterKey: 52
         case .tryIt: 36
         }

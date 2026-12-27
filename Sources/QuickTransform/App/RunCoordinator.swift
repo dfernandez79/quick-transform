@@ -344,6 +344,8 @@ final class RunCoordinator {
             return AppleFMProvider()
         case .openRouter:
             return OpenRouterProvider(apiKey: { Keychain.read() }, supportsReasoning: ModelCatalog.supportsReasoning)
+        case .openAI:
+            return OpenAIProvider(saved: store.local.openAIServer)
         }
     }
 
@@ -357,8 +359,8 @@ final class RunCoordinator {
         rec.capturedAt = Date()
         if let p = command.action.prompt {
             rec.provider = p.provider
-            rec.model = p.provider == .openRouter ? p.model : nil
-            rec.effort = p.provider == .openRouter ? p.effort : nil
+            rec.model = p.provider.hasModels ? p.model : nil
+            rec.effort = p.provider.hasModels ? p.effort : nil
         }
         record = rec
         runLog.upsert(rec)

@@ -4,7 +4,7 @@ import QuickTransformCore
 import ServiceManagement
 import SwiftUI
 
-/// The OpenRouter model list, cached for a day on disk (design §9.2). It is in
+/// A provider's model list, cached for a day on disk (design §9.2). It is in
 /// memory only while a window that shows it is open.
 @MainActor
 @Observable
@@ -16,9 +16,20 @@ final class ModelCatalog {
     /// Between `load()` and `unload()`.
     @ObservationIgnored private var inUse = false
 
-    nonisolated private static var url: URL { ConfigFile.stateDirectory.appendingPathComponent("models-cache.json") }
+    /// Goes up when the list becomes another server's, to drop the one still loading.
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private let url: URL
+    @ObservationIgnored private let fetch: @MainActor () async throws -> CachedCatalog
 
-    nonisolated private static func read() -> CachedCatalog? {
+    init(url: URL, fetch: @escaping @MainActor () async throws -> CachedCatalog) {
+        self.url = url
+        self.fetch = fetch
+    }
+
+    nonisolated static var openRouterURL: URL { ConfigFile.stateDirectory.appendingPathComponent("models-cache.json") }
+    nonisolated static var openAIURL: URL { ConfigFile.stateDirectory.appendingPathComponent("models-cache-openai.json") }
+
+    nonisolated private static func read(_ url: URL) -> CachedCatalog? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
@@ -28,7 +39,7 @@ final class ModelCatalog {
     /// Views that show the list call this when they appear.
     func load() {
         inUse = true
-        if catalog == nil { catalog = Self.read() }
+        if catalog == nil { catalog = Self.read(url) }
     }
 
     func unload() {
@@ -36,21 +47,30 @@ final class ModelCatalog {
         catalog = nil
     }
 
+    /// Forgets the list.
+    func clear() {
+        generation += 1
+        isLoading = false
+        catalog = nil
+        lastError = nil
+        try? FileManager.default.removeItem(at: url)
+    }
+
     func models(for kind: ResultKind) -> [OpenRouterModel] {
         guard let catalog else { return [] }
         return OpenRouterCatalog.filter(kind == .image ? catalog.imageModels : catalog.textModels, for: kind)
     }
 
-    /// Whether a model supports reasoning, or nil when unknown. Reads the file,
+    /// Whether an OpenRouter model supports reasoning, or nil when unknown. Reads the file,
     /// which takes no time next to the request that follows.
     nonisolated static func supportsReasoning(_ id: String) -> Bool? {
-        read()?.textModels.first { $0.id == id }?.supportsReasoning
+        read(openRouterURL)?.textModels.first { $0.id == id }?.supportsReasoning
     }
 
     /// The file is written when the list is fetched, so its date is the list's.
     private var isFresh: Bool {
         if inUse { return catalog?.isFresh() ?? false }
-        let modified = try? FileManager.default.attributesOfItem(atPath: Self.url.path)[.modificationDate] as? Date
+        let modified = try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date
         return modified.map { Date().timeIntervalSince($0) < 86_400 } ?? false
     }
 
@@ -58,18 +78,28 @@ final class ModelCatalog {
         if !force, isFresh { return }
         guard !isLoading else { return }
         isLoading = true
-        defer { isLoading = false }
+        let started = generation
+        defer { if started == generation { isLoading = false } }
         do {
-            let fresh = try await OpenRouterProvider.fetchCatalog(apiKey: Keychain.read())
+            let fresh = try await fetch()
+            guard started == generation else { return }
             if inUse { catalog = fresh }
             lastError = nil
             let encoder = JSONEncoder()
             encoder.dateEncodingStrategy = .iso8601
-            try? FileManager.default.createDirectory(at: Self.url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? encoder.encode(fresh).write(to: Self.url, options: .atomic)
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? encoder.encode(fresh).write(to: url, options: .atomic)
         } catch {
+            guard started == generation else { return }
             lastError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
+    }
+}
+
+extension OpenAIProvider {
+    /// With the key saved for that server.
+    init(saved server: OpenAIServer) {
+        self.init(server: server) { Keychain.read(account: server.keychainAccount) }
     }
 }
 
@@ -80,11 +110,21 @@ final class AppModel {
     let store: ConfigStore
     let runLog: RunLog
     let coordinator: RunCoordinator
-    let catalog = ModelCatalog()
+    private let openRouterCatalog: ModelCatalog
+    private let openAICatalog: ModelCatalog
     let windows = WindowManager()
 
     var accessibilityGranted = Permissions.accessibilityGranted
     var hasOpenRouterKey = Keychain.hasOpenRouterKey
+    /// For the current base URL.
+    private(set) var hasOpenAIKey: Bool
+    var openAIServer: OpenAIServer { local.openAIServer }
+    /// Only OpenAI itself needs a key.
+    var missingKeys: Set<ProviderID> {
+        var missing: Set<ProviderID> = hasOpenRouterKey ? [] : [.openRouter]
+        if openAIServer.isOpenAI, !hasOpenAIKey { missing.insert(.openAI) }
+        return missing
+    }
     var hotkeyConflicts: [KeyCombo] = []
     /// Set while the shortcut recorder is focused, so recording doesn't fire commands.
     var recordingShortcut = false {
@@ -94,7 +134,11 @@ final class AppModel {
     @ObservationIgnored private var permissionPoll: Task<Void, Never>?
 
     init() {
-        local = LocalState()
+        let local = LocalState()
+        self.local = local
+        openRouterCatalog = ModelCatalog(url: ModelCatalog.openRouterURL) { try await OpenRouterProvider.fetchCatalog(apiKey: Keychain.read()) }
+        openAICatalog = ModelCatalog(url: ModelCatalog.openAIURL) { try await OpenAIProvider(saved: local.openAIServer).models() }
+        hasOpenAIKey = Keychain.read(account: local.openAIServer.keychainAccount) != nil
         store = ConfigStore(local: local)
         runLog = RunLog()
         coordinator = RunCoordinator(store: store, runLog: runLog)
@@ -119,7 +163,7 @@ final class AppModel {
             windows.showOnboarding()
         }
         Task {
-            if hasOpenRouterKey { await catalog.refreshIfStale() }
+            if hasOpenRouterKey { await openRouterCatalog.refreshIfStale() }
         }
     }
 
@@ -156,8 +200,35 @@ final class AppModel {
         Keychain.save(key.trimmingCharacters(in: .whitespacesAndNewlines))
         hasOpenRouterKey = Keychain.hasOpenRouterKey
         if hasOpenRouterKey {
-            Task { await catalog.refreshIfStale(force: true) }
+            Task { await openRouterCatalog.refreshIfStale(force: true) }
         }
+    }
+
+    func catalog(of provider: ProviderID) -> ModelCatalog { provider == .openAI ? openAICatalog : openRouterCatalog }
+
+    func unloadCatalogs() {
+        openRouterCatalog.unload()
+        openAICatalog.unload()
+    }
+
+    /// Keeps the other servers' keys. Returns what to tell the user when it couldn't
+    /// check whether `/v1` is missing.
+    func setOpenAIServer(_ typed: OpenAIServer) async -> String? {
+        let (server, problem) = await OpenAIProvider.findVersion(of: typed) { Keychain.read(account: $0.keychainAccount) }
+        if server != local.openAIServer {
+            local.openAIServer = server
+            hasOpenAIKey = Keychain.read(account: server.keychainAccount) != nil
+            openAICatalog.clear()
+        }
+        return problem?.localizedDescription
+    }
+
+    /// For the current base URL. An empty key removes it.
+    func saveOpenAIKey(_ key: String) {
+        let account = local.openAIServer.keychainAccount
+        Keychain.save(key.trimmingCharacters(in: .whitespacesAndNewlines), account: account)
+        hasOpenAIKey = Keychain.read(account: account) != nil
+        openAICatalog.clear() // another key can have other models
     }
 
     func openLog(selecting id: UUID?) {
@@ -243,7 +314,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         default:
             return
         }
-        if editCommandsWindow == nil { model?.catalog.unload() }
+        if editCommandsWindow == nil { model?.unloadCatalogs() }
         Task {
             // After AppKit is done with the window: give the freed pages back.
             try? await Task.sleep(for: .seconds(1))

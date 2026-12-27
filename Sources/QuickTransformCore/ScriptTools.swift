@@ -77,10 +77,11 @@ public enum ScriptTools {
                                       known: ["provider", "model", "prompt", "effort", "temperature", "maxOutputTokens"])
         guard let prompt = try options.string("prompt"), !prompt.isEmpty else { throw ScriptError("tools.\(tool) needs a “prompt”.") }
         let model = try options.string("model") ?? ""
-        // Naming a model is enough: only OpenRouter has several.
-        let provider = try options.choice("provider", ProviderID.self) ?? (kind == .image || !model.isEmpty ? .openRouter : .appleOnDevice)
-        guard kind == .text || provider == .openRouter else { throw ScriptError("tools.generateImage only works with OpenRouter.") }
-        guard provider == .appleOnDevice || !model.isEmpty else { throw ScriptError("tools.\(tool) needs a “model” for OpenRouter.") }
+        guard let provider = try options.choice("provider", ProviderID.self) else {
+            throw ScriptError("tools.\(tool) needs a “provider”: \(ProviderID.allCases.map(\.rawValue).joined(separator: ", ")).")
+        }
+        guard kind == .text || provider != .appleOnDevice else { throw ScriptError("tools.generateImage needs openRouter or openAI as its “provider”.") }
+        guard !provider.hasModels || !model.isEmpty else { throw ScriptError("tools.\(tool) needs a “model” for \(provider.label).") }
         let tokens = try options.number("maxOutputTokens")
         if let tokens, tokens < 1 || tokens > 10_000_000 { throw ScriptError("tools.\(tool): “maxOutputTokens” is out of range.") }
         return (provider, ModelRequest(model: model, prompt: prompt, effort: try options.choice("effort", ReasoningEffort.self),

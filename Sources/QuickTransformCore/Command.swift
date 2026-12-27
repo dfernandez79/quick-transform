@@ -33,17 +33,22 @@ public enum EmptySelectionPolicy: String, Codable, Sendable, CaseIterable {
 public enum ProviderID: String, Codable, Sendable, CaseIterable {
     case appleOnDevice
     case openRouter
+    case openAI
 
     /// Its name in the run log.
     public var label: String {
         switch self {
         case .appleOnDevice: "Apple Intelligence"
         case .openRouter: "OpenRouter"
+        case .openAI: "OpenAI"
         }
     }
+
+    /// Whether a command has to name one of its models.
+    public var hasModels: Bool { self != .appleOnDevice }
 }
 
-/// OpenRouter `reasoning.effort` levels, as listed in its reasoning-tokens guide.
+/// Reasoning levels of OpenRouter and OpenAI. Each model supports only some.
 public enum ReasoningEffort: String, Codable, Sendable, CaseIterable {
     case none, minimal, low, medium, high, xhigh, max
 
@@ -78,7 +83,7 @@ public struct PostProcess: Codable, Sendable, Equatable {
 
 public struct PromptAction: Codable, Sendable, Equatable {
     public var provider: ProviderID
-    /// OpenRouter model slug. Ignored for the on-device provider.
+    /// A model of OpenRouter or OpenAI. Ignored for the on-device provider.
     public var model: String
     /// Everything sent to the model, as one message. Its placeholders decide
     /// which context is sent along (design §7.1).
@@ -123,7 +128,7 @@ public struct PromptAction: Codable, Sendable, Equatable {
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(provider, forKey: .provider)
-        if provider == .openRouter { try c.encode(model, forKey: .model) }
+        if provider.hasModels { try c.encode(model, forKey: .model) }
         try c.encode(prompt, forKey: .prompt)
         try c.encodeIfPresent(effort, forKey: .effort)
         try c.encodeIfPresent(temperature, forKey: .temperature)

@@ -19,7 +19,7 @@ func option(_ name: String) -> String? {
 }
 let outDir = URL(fileURLWithPath: option("--out") ?? FileManager.default.temporaryDirectory.appendingPathComponent("qt-results").path)
 /// Comma-separated target names, "chooser", "cancel", "scripts", "scripts-ui", "scripts-tools",
-/// "scripts-formats", "paste" or "paste-rich" (only TextEdit).
+/// "scripts-formats", "openai", "paste" or "paste-rich" (only TextEdit).
 let only = option("--only").map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
 
 func log(_ s: String) {
@@ -73,7 +73,7 @@ if command == "probe" {
 }
 
 if let tab = option("--show-tab") {
-    ScriptCases.show(tab: tab)
+    if tab == "OpenAI" { await OpenAICases.show() } else { ScriptCases.show(tab: tab) }
     exit(0)
 }
 
@@ -124,6 +124,13 @@ if only == nil || !only!.isDisjoint(with: ["scripts", "scripts-ui", "scripts-too
     let cases = ScriptCases(fixtures: fixtures, textEdit: textEdit)
     let part = only.flatMap { $0.contains("scripts-ui") ? cases.ui() : $0.contains("scripts-tools") ? cases.tools() : $0.contains("scripts-formats") ? cases.formats() : nil } ?? cases.all()
     for r in part { record(r) }
+    Driver.quit("com.apple.TextEdit")
+}
+
+if only == nil || only!.contains("openai") {
+    _ = textEdit.prepare(fixtures) // warm-up, as above
+    Driver.pause(ms: 3000)
+    for r in await OpenAICases(scripts: ScriptCases(fixtures: fixtures, textEdit: textEdit)).all() { record(r) }
     Driver.quit("com.apple.TextEdit")
 }
 

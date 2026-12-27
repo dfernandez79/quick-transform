@@ -403,9 +403,9 @@ struct ScriptSyntaxTests {
     @Test func warnsAboutWhatIsOff() {
         let action = ScriptAction(script: "export default (input, tools) => tools.fetch(input.url)", permissions: [.network],
                                   hosts: ["ok.com", "https://no.com"])
-        #expect(CommandValidator.validate(Command(name: "c", action: .script(action)), hasOpenRouterKey: false)
+        #expect(CommandValidator.validate(Command(name: "c", action: .script(action)), missingKeys: [.openRouter])
             == [.permissionOff(.url), .invalidHost("https://no.com")])
-        #expect(CommandValidator.validate(Command(name: "c", action: .script(ScriptAction())), hasOpenRouterKey: false).isEmpty)
+        #expect(CommandValidator.validate(Command(name: "c", action: .script(ScriptAction())), missingKeys: [.openRouter]).isEmpty)
     }
 
     @Test func hosts() {

@@ -1,5 +1,18 @@
 import Foundation
 
+/// What a model's server says when it fails.
+public struct ServerError: Sendable, Equatable {
+    public var status: Int
+    public var code: String?
+    public var message: String
+
+    public init(status: Int, code: String? = nil, message: String = "") {
+        self.status = status
+        self.code = code
+        self.message = message
+    }
+}
+
 /// Request building and response parsing for OpenRouter (design §9.2).
 ///
 /// Text goes through `POST /api/v1/chat/completions`. Images go through
@@ -56,20 +69,21 @@ public enum OpenRouterAPI {
         return try makeRequest(url: imagesURL, body: ImageBody(model: request.model, prompt: request.prompt), apiKey: apiKey)
     }
 
-    public static func getRequest(_ url: URL, apiKey: String?) -> URLRequest {
+    public static func getRequest(_ url: URL, apiKey: String?, headers: [String: String] = attributionHeaders) -> URLRequest {
         var r = URLRequest(url: url)
         r.httpMethod = "GET"
         if let apiKey { r.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization") }
-        for (k, v) in attributionHeaders { r.setValue(v, forHTTPHeaderField: k) }
+        for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         return r
     }
 
-    static func makeRequest(url: URL, body: some Encodable, apiKey: String) throws -> URLRequest {
+    static func makeRequest(url: URL, body: some Encodable, apiKey: String?, headers: [String: String] = attributionHeaders) throws -> URLRequest {
         var r = URLRequest(url: url)
         r.httpMethod = "POST"
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-        for (k, v) in attributionHeaders { r.setValue(v, forHTTPHeaderField: k) }
+        if let apiKey { r.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization") }
+        r.timeoutInterval = 600 // the longest a command can take. Its own timeout ends it before
+        for (k, v) in headers { r.setValue(v, forHTTPHeaderField: k) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         r.httpBody = try encoder.encode(body)
@@ -79,7 +93,25 @@ public enum OpenRouterAPI {
     // MARK: Responses
 
     struct ErrorEnvelope: Decodable {
-        struct Body: Decodable { var code: Int?; var message: String? }
+        /// The code is a number in OpenRouter and a word in OpenAI. Some servers send
+        /// only a message.
+        struct Body: Decodable {
+            var code: String?
+            var message: String?
+
+            private enum CodingKeys: String, CodingKey { case code, message }
+
+            init(from decoder: Decoder) throws {
+                if let text = try? decoder.singleValueContainer().decode(String.self) { message = text; return }
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                message = try? c.decode(String.self, forKey: .message)
+                code = (try? c.decode(Int.self, forKey: .code)).map(String.init) ?? (try? c.decode(String.self, forKey: .code))
+            }
+
+            func error(status: Int) -> ServerError {
+                ServerError(status: (200..<300).contains(status) ? code.flatMap(Int.init) ?? status : status, code: code, message: message ?? "")
+            }
+        }
         var error: Body?
     }
 
@@ -128,12 +160,12 @@ public enum OpenRouterAPI {
         case url(URL, mediaType: String)
     }
 
-    public static func parseChat(status: Int, data: Data) throws -> String {
-        try checkStatus(status, data: data)
+    public static func parseChat(status: Int, data: Data, mapError: (ServerError) -> ProviderError = mapError) throws -> String {
+        try checkStatus(status, data: data, mapError: mapError)
         let response: ChatResponse
         do { response = try JSONDecoder().decode(ChatResponse.self, from: data) }
         catch { throw ProviderError.badResponse("could not decode chat completion") }
-        if let err = response.error { throw mapError(status: err.code ?? status, message: err.message ?? "") }
+        if let err = response.error { throw mapError(err.error(status: status)) }
         guard let choice = response.choices?.first, let message = choice.message else {
             throw ProviderError.badResponse("no choices")
         }
@@ -148,12 +180,12 @@ public enum OpenRouterAPI {
         return text
     }
 
-    public static func parseImage(status: Int, data: Data) throws -> ImagePayload {
-        try checkStatus(status, data: data)
+    public static func parseImage(status: Int, data: Data, mapError: (ServerError) -> ProviderError = mapError) throws -> ImagePayload {
+        try checkStatus(status, data: data, mapError: mapError)
         let response: ImageResponse
         do { response = try JSONDecoder().decode(ImageResponse.self, from: data) }
         catch { throw ProviderError.badResponse("could not decode image response") }
-        if let err = response.error { throw mapError(status: err.code ?? status, message: err.message ?? "") }
+        if let err = response.error { throw mapError(err.error(status: status)) }
         guard let item = response.data?.first else { throw ProviderError.badResponse("no image returned") }
         let mediaType = item.media_type ?? "image/png"
         if let b64 = item.b64_json {
@@ -173,23 +205,23 @@ public enum OpenRouterAPI {
         throw ProviderError.badResponse("image without data")
     }
 
-    static func checkStatus(_ status: Int, data: Data) throws {
+    static func checkStatus(_ status: Int, data: Data, mapError: (ServerError) -> ProviderError = mapError) throws {
         guard !(200..<300).contains(status) else { return }
-        let message = (try? JSONDecoder().decode(ErrorEnvelope.self, from: data))?.error?.message ?? ""
-        throw mapError(status: status, message: message)
+        let body = (try? JSONDecoder().decode(ErrorEnvelope.self, from: data))?.error
+        throw mapError(body?.error(status: status) ?? ServerError(status: status))
     }
 
     /// Maps an HTTP status and OpenRouter message to the pill's short message (design §9.2).
-    public static func mapError(status: Int, message: String) -> ProviderError {
-        switch status {
-        case 401: .invalidKey
+    public static func mapError(_ error: ServerError) -> ProviderError {
+        switch error.status {
+        case 401: .invalidKey("OpenRouter")
         case 402: .outOfCredits
-        case 403: .forbidden(message)
+        case 403: .forbidden(server: "OpenRouter", error.message)
         case 408: .timedOut(seconds: 0)
         case 429: .rateLimited
         case 502: .http(status: 502, message: "The model is down or returned an invalid response")
         case 503: .http(status: 503, message: "No provider is available for this model")
-        default: .http(status: status, message: message)
+        default: .http(status: error.status, message: error.message)
         }
     }
 }

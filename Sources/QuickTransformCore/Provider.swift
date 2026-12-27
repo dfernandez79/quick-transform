@@ -39,11 +39,16 @@ public enum ProviderAvailability: Sendable, Equatable {
 /// Errors a provider reports, with the short message the pill shows.
 public enum ProviderError: Error, Sendable, Equatable, LocalizedError {
     case unavailable(String)
-    case missingAPIKey
-    case invalidKey
+    /// The name of the provider.
+    case missingAPIKey(String)
+    case invalidKey(String)
+    /// By a server that isn't OpenAI's. It may work without one.
+    case keyRefused(server: String, sentKey: Bool)
+    case unknownModel(String, server: String)
+    case unreachable(server: String, localNetwork: Bool)
     case outOfCredits
     case rateLimited
-    case forbidden(String)
+    case forbidden(server: String, String)
     case timedOut(seconds: Int)
     case inputTooLong
     /// In the words of the model or its server.
@@ -57,13 +62,18 @@ public enum ProviderError: Error, Sendable, Equatable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .unavailable(let reason): reason
-        case .missingAPIKey: "Add an OpenRouter key in Settings"
-        case .invalidKey: "Invalid OpenRouter key"
+        case .missingAPIKey(let name): "Add an \(name) key in Settings"
+        case .invalidKey(let name): "Invalid \(name) key"
+        case .keyRefused(let server, true): "Invalid key for \(server)"
+        case .keyRefused(let server, false): "Add a key for \(server) in Settings"
+        case .unknownModel(let model, let server): "Model “\(model)” isn’t available on \(server)"
+        case .unreachable(let server, true): "Can’t connect to \(server). Check Privacy & Security → Local Network in System Settings."
+        case .unreachable(let server, false): "Can’t connect to \(server)"
         case .outOfCredits: "Out of credits"
         case .rateLimited: "Rate limited"
-        case .forbidden(let message): message.isEmpty ? "Request blocked by OpenRouter" : message
+        case .forbidden(let server, let message): message.isEmpty ? "Request blocked by \(server)" : message
         case .timedOut(let s): "Timed out after \(s) s"
-        case .inputTooLong: "Selection too long for the on-device model. Use an OpenRouter model."
+        case .inputTooLong: "Selection too long for the on-device model. Use an OpenRouter or OpenAI model."
         case .modelError(let m): m
         case .outOfTokens: "Model ran out of tokens before answering. Increase max tokens or lower reasoning effort."
         case .badResponse(let m): "Unexpected response: \(m)"
@@ -74,10 +84,13 @@ public enum ProviderError: Error, Sendable, Equatable, LocalizedError {
     }
 
     /// What the log can say when the message comes from the model or its server: it
-    /// can quote the text that was sent.
+    /// can quote the text that was sent. A script can also put it in a model's name.
     var forLog: String? {
         switch self {
         case .forbidden: "The model's server blocked the request."
+        case .keyRefused: "The model's server refused the key."
+        case .unknownModel: "The model's server doesn't have the model."
+        case .unreachable: "Can't connect to the model's server."
         case .modelError: "The model failed."
         case .http(let status, _): "The model's server answered with HTTP \(status)."
         default: nil

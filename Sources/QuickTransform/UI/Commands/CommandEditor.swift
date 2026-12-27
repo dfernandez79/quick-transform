@@ -422,7 +422,7 @@ private struct BehaviorTab: View {
                 IssueList(issues: issues)
             }
             if let prompt, prompt.wrappedValue.resultKind == .text {
-                Section("Clean up output") {
+                Section("Output cleanup") {
                     Toggle("Trim whitespace", isOn: prompt.postProcess.trim)
                     Toggle("Preserve trailing line break", isOn: prompt.postProcess.matchTrailingNewline)
                 }

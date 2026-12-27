@@ -233,7 +233,7 @@ Warnings:
 | {number} seconds | — |
 | Timeout must be between 1 and 600 seconds. | Warning |
 
-**Clean up output** (prompts that return text)
+**Output cleanup** (prompts that return text)
 
 | Label | What it does |
 |---|---|

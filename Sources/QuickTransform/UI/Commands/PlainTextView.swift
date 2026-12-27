@@ -98,11 +98,19 @@ struct PlainTextView: NSViewRepresentable {
 
         /// Only the colors change, which undo ignores.
         private func colorCode(in view: NSTextView) {
-            guard kind == .code, let storage = view.textStorage, storage.length < 200_000 else { return }
+            guard let storage = view.textStorage, storage.length < 200_000 else { return }
             storage.beginEditing()
             storage.addAttribute(.foregroundColor, value: NSColor.labelColor, range: NSRange(location: 0, length: storage.length))
-            for token in ScriptSyntax.tokens(storage.string) {
-                storage.addAttribute(.foregroundColor, value: token.kind.color, range: token.range)
+            switch kind {
+            case .code:
+                for token in ScriptSyntax.tokens(storage.string) {
+                    storage.addAttribute(.foregroundColor, value: token.kind.color, range: token.range)
+                }
+            case .prompt:
+                // Orange, as the warning above the prompt that names the unknown ones.
+                for token in TemplateRenderer.tokens(in: storage.string) {
+                    storage.addAttribute(.foregroundColor, value: token.isKnown ? NSColor.controlAccentColor : .systemOrange, range: token.range)
+                }
             }
             storage.endEditing()
         }
@@ -132,7 +140,7 @@ struct PlainTextView: NSViewRepresentable {
     }
 }
 
-/// Lets "Insert Placeholder…" type into the text view.
+/// Lets "Insert Placeholder" type into the text view.
 @MainActor
 final class PromptInserter {
     weak var textView: NSTextView?

@@ -70,6 +70,14 @@ struct SurroundingLinesTests {
         #expect(TemplateRenderer.render(t, values: values) == "{{before:0}} {{after:x}} {{before:}} {{app:3}} S")
     }
 
+    @Test func editorColorsAgreeWithTheWarnings() {
+        let t = "é👩‍👩‍👧 {{selection}} {{ before : 3 }}\n{{before:0}} {{selecton}} {{ {not one}"
+        let tokens = TemplateRenderer.tokens(in: t)
+        #expect(tokens.map { (t as NSString).substring(with: $0.range) } == ["{{selection}}", "{{ before : 3 }}", "{{before:0}}", "{{selecton}}"])
+        #expect(tokens.map(\.isKnown) == [true, true, false, false])
+        #expect(TemplateRenderer.unknownPlaceholders(in: t) == ["before:0", "selecton"])
+    }
+
     @Test func placeholdersDecideWhatIsSent() {
         #expect(TemplateRenderer.placeholders(in: "{{app}} {{after:3}} {{nope}}") == [.app, .after])
     }

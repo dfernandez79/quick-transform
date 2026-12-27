@@ -446,7 +446,7 @@ struct ScriptCases {
 
     /// Not a test either: the model list, and the Settings pages.
     private static func showModels() {
-        try? install([Command(name: "New Command", action: .prompt(PromptAction(provider: .openRouter, prompt: "{{selection}}")))])
+        try? install([Command(name: "New Command", action: .prompt(PromptAction(provider: .openRouter, prompt: "Rewrite this for {{app}}, in the tone of {{before:5}}:\n\n{{selecton}}\n\n{{selection}}")))])
         guard Driver.chooseMenuItem("Edit Commands…"), let window = Driver.appWindow("Edit Commands") else { return }
         _ = Driver.openApp("Quick Transform")
         Driver.screenshot("models-1-editor")

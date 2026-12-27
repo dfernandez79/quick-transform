@@ -112,6 +112,11 @@ public enum TemplateRenderer {
             .map(\.name)
     }
 
+    /// Where the placeholders are, for the editor's colors.
+    public static func tokens(in template: String) -> [(range: NSRange, isKnown: Bool)] {
+        template.matches(of: pattern).map { (NSRange($0.range, in: template), Use($0).placeholder != nil) }
+    }
+
     /// Renders the prompt. If it has no `{{selection}}`, the selection is
     /// appended after a blank line. Unknown placeholders are left as written;
     /// the editor reports them.

@@ -1,0 +1,173 @@
+{
+  "features" : [
+    "specular-location"
+  ],
+  "fill-specializations" : [
+    {
+      "value" : {
+        "linear-gradient" : [
+          "display-p3:1.00000,1.00000,1.00000,1.00000",
+          "display-p3:0.91424,0.91424,0.91424,1.00000"
+        ],
+        "orientation" : {
+          "start" : {
+            "x" : 0.5,
+            "y" : 1
+          },
+          "stop" : {
+            "x" : 0.5,
+            "y" : 0
+          }
+        }
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : {
+        "linear-gradient" : [
+          "srgb:0.18039,0.14510,0.40000,1.00000",
+          "srgb:0.07059,0.05098,0.18039,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups" : [
+    {
+      "blur-material" : null,
+      "layers" : [
+        {
+          "blend-mode" : "normal",
+          "fill-specializations" : [
+            {
+              "value" : {
+                "linear-gradient" : [
+                  "display-p3:1.00000,0.74579,0.00000,0.80835",
+                  "display-p3:1.00000,0.29632,0.09423,0.82128"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0,
+                    "y" : -0.5893044430497755
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 1
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "linear-gradient" : [
+                  "display-p3:1.00000,0.74579,0.00000,0.80840",
+                  "display-p3:1.00000,0.29632,0.09423,0.82128"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : -0.5003347469130248,
+                    "y" : -0.3366648442680457
+                  },
+                  "stop" : {
+                    "x" : 0.5,
+                    "y" : 1
+                  }
+                }
+              }
+            }
+          ],
+          "glass" : true,
+          "hidden" : false,
+          "image-name" : "Cursor.svg",
+          "name" : "Cursor",
+          "opacity" : 1
+        }
+      ],
+      "lighting" : "individual",
+      "refractivity" : {
+        "depth" : 0.38203125000000004,
+        "enabled" : false,
+        "strength" : 0.35375
+      },
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.5
+      },
+      "specular" : "inside",
+      "translucency" : {
+        "enabled" : false,
+        "value" : 0
+      }
+    },
+    {
+      "blur-material" : null,
+      "layers" : [
+        {
+          "blend-mode" : "normal",
+          "fill-specializations" : [
+            {
+              "value" : {
+                "linear-gradient" : [
+                  "display-p3:0.54069,0.55193,0.62638,0.53500",
+                  "srgb:0.00000,0.00000,0.00000,1.00000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.6485115469556973,
+                    "y" : -0.2959609136364793
+                  },
+                  "stop" : {
+                    "x" : 0.9300789595660566,
+                    "y" : 0.5
+                  }
+                }
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "linear-gradient" : [
+                  "srgb:1.00000,1.00000,1.00000,1.00000",
+                  "srgb:0.81176,0.78431,1.00000,1.00000"
+                ],
+                "orientation" : {
+                  "start" : {
+                    "x" : 0.5872911206557793,
+                    "y" : -0.12468464459756418
+                  },
+                  "stop" : {
+                    "x" : 0.12669228101852917,
+                    "y" : 1.2229842890062255
+                  }
+                }
+              }
+            }
+          ],
+          "glass" : true,
+          "image-name" : "Letter.svg",
+          "name" : "Letter"
+        }
+      ],
+      "lighting" : "individual",
+      "refractivity" : {
+        "depth" : 0,
+        "enabled" : false,
+        "strength" : 0.5
+      },
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "specular" : "outside",
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.2
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "squares" : [
+      "macOS"
+    ]
+  }
+}

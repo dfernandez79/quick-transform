@@ -24,7 +24,7 @@ struct ShortcutRecorder: View {
                             .accessibilityHidden(true)
                     }
                 }
-                .help("Click to change the shortcut")
+                .help("Change shortcut")
             if let digit, !recording {
                 Text("then").foregroundStyle(.secondary)
                 KeycapView(cap: .key(String(digit)))
@@ -33,7 +33,7 @@ struct ShortcutRecorder: View {
                 Button { combo = nil } label: { Image(systemName: "xmark.circle.fill") }
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
-                    .help("Remove the shortcut")
+                    .help("Remove shortcut")
                     .accessibilityLabel("Remove shortcut")
             }
         }
@@ -144,7 +144,7 @@ final class RecorderNSView: NSView {
         } else if combo != nil {
             return // KeycapsView draws it
         }
-        let text = isRecording ? "Type a shortcut…" : "None"
+        let text = isRecording ? "Press shortcut…" : "None"
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.secondaryLabelColor]
         let size = text.size(withAttributes: attrs)
         text.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2), withAttributes: attrs)

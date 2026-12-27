@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import QuickTransformCore
 
-@Suite("Config encoding, decoding and migration")
+@Suite("Config encoding and decoding")
 struct ConfigTests {
     @Test func starterConfigRoundTrips() throws {
         let codec = ConfigCodec.standard
@@ -21,7 +21,7 @@ struct ConfigTests {
         let data = try ConfigCodec.standard.encode(Config(commands: [cmd]))
         let json = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let first = try #require((json["commands"] as? [[String: Any]])?.first)
-        #expect(json["version"] as? Int == 2)
+        #expect(Set(json.keys) == ["commands", "settings"])
         #expect(first["timeoutSeconds"] as? Double == 30)
         let action = try #require(first["action"] as? [String: Any])
         #expect(action["type"] as? String == "prompt")
@@ -29,7 +29,6 @@ struct ConfigTests {
         #expect(action["model"] as? String == "openai/gpt-5-mini")
         #expect(action["effort"] as? String == "low")
         #expect(action["prompt"] as? String == "{{selection}}")
-        #expect(action["instructions"] == nil && action["template"] == nil && action["context"] == nil)
         let shortcut = try #require(first["shortcut"] as? [String: Any])
         #expect(shortcut["keyCode"] as? Int == 42)
         #expect(shortcut["modifiers"] as? [String] == ["control", "option", "shift", "command"])
@@ -41,7 +40,6 @@ struct ConfigTests {
         """
         let config = try ConfigCodec.standard.decode(Data(json.utf8))
         let cmd = try #require(config.commands.first)
-        #expect(config.version == 2)
         #expect(cmd.enabled)
         #expect(cmd.output == .replace)
         #expect(cmd.emptySelection == .abort)
@@ -58,11 +56,16 @@ struct ConfigTests {
         #expect(cmd.timeoutSeconds == 2.5)
     }
 
-    @Test func newerVersionIsRejected() {
-        let json = #"{ "version": 99, "commands": [] }"#
-        #expect(throws: ConfigError.newerVersion(found: 99, supported: 2)) {
-            try ConfigCodec.standard.decode(Data(json.utf8))
-        }
+    /// They are only in config.json, so saving from the app must keep them.
+    @Test func modelOptionsWithoutAControlAreKept() throws {
+        let json = #"{ "commands": [ { "name": "x", "action": { "type": "prompt", "provider": "openRouter", "model": "a/b", "temperature": 0.5, "maxOutputTokens": 9000 } } ] }"#
+        var config = try ConfigCodec.standard.decode(Data(json.utf8))
+        config.commands[0].name = "Renamed in the app"
+        let saved = try ConfigCodec.standard.decode(ConfigCodec.standard.encode(config))
+        let prompt = try #require(saved.commands.first?.action.prompt)
+        #expect(prompt.temperature == 0.5)
+        #expect(prompt.maxOutputTokens == 9000)
+        #expect(ModelRequest(action: prompt, renderedPrompt: "p").maxOutputTokens == 9000)
     }
 
     @Test func unknownModifierIsAReadableError() {
@@ -80,53 +83,6 @@ struct ConfigTests {
     @Test func malformedJSONIsReported() {
         #expect(throws: ConfigError.self) { try ConfigCodec.standard.decode(Data("{ nope".utf8)) }
         #expect(throws: ConfigError.self) { try ConfigCodec.standard.decode(Data("[]".utf8)) }
-    }
-
-    @Test func migrationsRunInOrder() throws {
-        // A hypothetical v1 → v2 → v3 chain: v1 called the field "title".
-        let codec = ConfigCodec(currentVersion: 3, migrations: [
-            1: { dict in
-                var commands = dict["commands"] as? [[String: Any]] ?? []
-                for i in commands.indices { commands[i]["name"] = commands[i].removeValue(forKey: "title") }
-                dict["commands"] = commands
-            },
-            2: { dict in dict["migratedTwice"] = true },
-        ])
-        let v1 = #"{ "version": 1, "commands": [ { "title": "Old", "action": { "type": "prompt", "provider": "appleOnDevice" } } ] }"#
-        let config = try codec.decode(Data(v1.utf8))
-        #expect(config.commands.first?.name == "Old")
-        #expect(config.version == 3)
-    }
-
-    func prompt(fromAction action: String, version: Int? = 1) throws -> String? {
-        let v = version.map { #""version": \#($0), "# } ?? ""
-        let json = #"{ \#(v)"commands": [ { "name": "x", "action": { "type": "prompt", "provider": "appleOnDevice", \#(action) } } ] }"#
-        let config = try ConfigCodec.standard.decode(Data(json.utf8))
-        #expect(config.version == 2)
-        return config.commands.first?.action.prompt?.prompt
-    }
-
-    @Test func v1InstructionsAndTemplateBecomeOnePrompt() throws {
-        #expect(try prompt(fromAction: #""instructions": "You fix text.", "template": "Fix:\n\n{{selection}}""#) == "You fix text.\n\nFix:\n\n{{selection}}")
-        #expect(try prompt(fromAction: #""instructions": "", "template": "Fix: {{selection}}""#) == "Fix: {{selection}}")
-        #expect(try prompt(fromAction: #""instructions": "You fix text.""#) == "You fix text.\n\n{{selection}}")
-        // Hand-written files may have no version.
-        #expect(try prompt(fromAction: #""instructions": "A", "template": "B""#, version: nil) == "A\n\nB")
-        // The new field wins.
-        #expect(try prompt(fromAction: #""prompt": "New", "template": "Old""#, version: 2) == "New")
-    }
-
-    @Test func v1PlaceholdersKeepSendingOnlyWhatWasOn() throws {
-        // Off in v1 meant nothing was sent, so upgrading must not start sending it.
-        #expect(try prompt(fromAction: #""template": "[{{clipboard}}][{{app}}][{{before}}] {{selection}}""#) == "[][][] {{selection}}")
-        #expect(try prompt(fromAction: #""template": "{{app}} {{url}} {{selection}}", "context": { "appName": true }"#) == "{{app}}  {{selection}}")
-        #expect(try prompt(fromAction: #""template": "{{before}}|{{after}}", "context": { "surroundingText": 500 }"#) == "{{before:7}}|{{after:7}}")
-        #expect(try prompt(fromAction: #""template": "{{lang}} {{selection}}""#) == "{{lang}} {{selection}}")
-    }
-
-    @Test func missingMigrationFails() {
-        let codec = ConfigCodec(currentVersion: 2, migrations: [:])
-        #expect(throws: ConfigError.self) { try codec.decode(Data(#"{ "version": 1 }"#.utf8)) }
     }
 
     @Test func fileSeedsStarterCommandsThenReloads() throws {

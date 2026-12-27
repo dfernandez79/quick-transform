@@ -8,14 +8,15 @@ enum OnboardingPage: Int, CaseIterable {
         switch self {
         case .welcome: "Welcome to Quick Transform"
         case .accessibility: "Allow Accessibility"
-        case .openRouterKey: "Add an OpenRouter key"
+        case .openRouterKey: "Add an OpenRouter Key"
         case .tryIt: "Try it"
         }
     }
 
-    var symbol: String {
+    /// Nil for the first page, which shows the app's icon.
+    var symbol: String? {
         switch self {
-        case .welcome: "wand.and.sparkles"
+        case .welcome: nil
         case .accessibility: "accessibility"
         case .openRouterKey: "key"
         case .tryIt: "character.cursor.ibeam"
@@ -42,6 +43,7 @@ struct OnboardingView: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable var state: OnboardingState
     let close: () -> Void
     @State private var key = ""
@@ -50,10 +52,16 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 18) {
-                Image(systemName: state.page.symbol)
-                    .font(.system(size: iconSize, weight: .light))
-                    .foregroundStyle(.tint)
-                    .accessibilityHidden(true)
+                Group {
+                    if let symbol = state.page.symbol {
+                        Image(systemName: symbol)
+                            .font(.system(size: iconSize, weight: .light))
+                            .foregroundStyle(.tint)
+                    } else {
+                        appIcon
+                    }
+                }
+                .accessibilityHidden(true)
                 VStack(spacing: 8) {
                     Text(state.page.title)
                         .font(.system(size: state.page == .welcome ? 28 : 24, weight: .bold))
@@ -77,9 +85,19 @@ struct OnboardingView: View {
         .frame(width: Self.size.width, height: Self.size.height)
     }
 
+    /// macOS gives an app only the light version of its icon, so the dark one is a
+    /// file made by scripts/bundle.sh. It has no margin, unlike the app's icon.
+    @ViewBuilder private var appIcon: some View {
+        if colorScheme == .dark, let dark = NSImage(named: "AppIconDark") {
+            Image(nsImage: dark).resizable().frame(width: 104, height: 104).padding((iconSize - 104) / 2)
+        } else {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: iconSize, height: iconSize)
+        }
+    }
+
     private var iconSize: CGFloat {
         switch state.page {
-        case .welcome: 76
+        case .welcome: 128
         case .accessibility, .openRouterKey: 52
         case .tryIt: 36
         }
@@ -90,11 +108,11 @@ struct OnboardingView: View {
     @ViewBuilder private var explanation: some View {
         switch state.page {
         case .welcome:
-            Text("Select text in any app, press a shortcut, and get it back transformed.")
+            Text("Select text in any app, press a shortcut, and transform it on the fly.")
         case .accessibility:
-            Text("Quick Transform reads the selected text, and pastes the result back, through macOS Accessibility. Nothing is monitored outside a run.")
+            Text("Quick Transform uses macOS Accessibility to read selected text and paste the results. Nothing is monitored outside a run.")
         case .openRouterKey:
-            Text("Optional. The starter commands run on device with Apple Intelligence. Add a key to use OpenRouter models; text sent there leaves this Mac.")
+            Text("Optional. Starter commands run on-device with Apple Intelligence. Add a key for OpenRouter models.")
         case .tryIt:
             tryItExplanation
         }
@@ -111,7 +129,7 @@ struct OnboardingView: View {
 
     @ViewBuilder private var accessibilityControls: some View {
         if model.accessibilityGranted {
-            doneLabel("Access allowed")
+            doneLabel("Access granted")
         } else {
             HStack(spacing: 10) {
                 Button("Open System Settings") {
@@ -137,7 +155,7 @@ struct OnboardingView: View {
                     .multilineTextAlignment(.leading)
                     .frame(width: 320)
                     .onChange(of: key) { keyError = nil }
-                Text(keyError ?? "Kept in your Keychain. You can add it later in Settings.")
+                Text(keyError ?? "Stored in Keychain. You can also add one later in Settings.")
                     .font(.callout)
                     .foregroundStyle(keyError == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
             }
@@ -154,13 +172,13 @@ struct OnboardingView: View {
                     if combo.modifiers == .hyper { Text("(✦ is ⌃⌥⇧⌘)").foregroundStyle(.secondary) }
                 }
                 if commands.count > 1 {
-                    Text("Then pick a command by its number, or with ↑ ↓ and Return.")
+                    Text("Press a number or use ↑, ↓, and Return to select a command.")
                 } else if let command = commands.first {
                     Text("It runs “\(command.name)”.")
                 }
             }
         } else {
-            Text("Give a command a shortcut in Edit Commands, then select text and press it.")
+            Text("Assign a shortcut in Edit Commands, then select text and press it.")
         }
     }
 
@@ -236,7 +254,7 @@ struct OnboardingView: View {
     private func saveKey() {
         model.saveOpenRouterKey(trimmedKey)
         guard model.hasOpenRouterKey else {
-            keyError = "The key couldn't be saved in the Keychain."
+            keyError = "Couldn’t save the key to Keychain."
             return
         }
         key = ""

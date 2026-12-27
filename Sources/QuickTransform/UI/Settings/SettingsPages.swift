@@ -33,7 +33,7 @@ struct ProvidersPage: View {
             LabeledContent("OpenRouter key:") {
                 VStack(alignment: .leading) {
                     if model.hasOpenRouterKey {
-                        Text("Saved in the Keychain")
+                        Text("Saved in Keychain")
                         HStack {
                             Button("Verify Key") { verify() }.disabled(verifying)
                             Button("Remove Key", role: .destructive) {
@@ -52,7 +52,7 @@ struct ProvidersPage: View {
                         .disabled(keyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     if let verifyError { Label(verifyError, systemImage: "xmark.octagon.fill").foregroundStyle(.red) }
-                    Hint("Text sent to OpenRouter leaves this Mac. The key is read from the Keychain only when a request is made.")
+                    Hint("Text is sent to OpenRouter. The key is read from Keychain only during requests.")
                 }
             }
             .padding(.bottom, 8)
@@ -64,17 +64,6 @@ struct ProvidersPage: View {
                     LabeledContent("Usage:", value: usage.formatted(.currency(code: "USD")))
                 }
             }
-            LabeledContent("Model list:") {
-                VStack(alignment: .leading) {
-                    if let c = model.catalog.catalog {
-                        Text("\(c.textModels.count) text and \(c.imageModels.count) image models, updated \(c.fetchedAt.formatted(.relative(presentation: .named)))")
-                    } else {
-                        Text("Not loaded")
-                    }
-                    Button("Refresh") { Task { await model.catalog.refreshIfStale(force: true) } }
-                        .disabled(model.catalog.isLoading)
-                }
-            }
             GroupDivider()
             LabeledContent("Apple Intelligence:") {
                 VStack(alignment: .leading) {
@@ -84,11 +73,10 @@ struct ProvidersPage: View {
                     case .unavailable(let reason):
                         Label { Text(reason) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
                     }
-                    Hint("Runs on this Mac. The context window is small, so long selections need an OpenRouter model.")
+                    Hint("Runs on this Mac. Long selections may exceed its context window.")
                 }
             }
         }
-        .onAppear { model.catalog.load() }
     }
 
     private func verify() {
@@ -112,28 +100,26 @@ struct BehaviorPage: View {
 
     var body: some View {
         Form {
-            Picker("Read the selection with:", selection: settings.defaultReadMethod) {
+            Picker("Read selection with:", selection: settings.defaultReadMethod) {
                 Text("Accessibility, then ⌘C").tag(ReadMethod.auto)
                 Text("Always ⌘C").tag(ReadMethod.copy)
             }
             .fixedSize()
-            Picker("Replace the selection with:", selection: settings.defaultWriteMethod) {
+            Picker("Replace selection with:", selection: settings.defaultWriteMethod) {
                 Text("Paste (⌘V, undoable)").tag(WriteMethod.paste)
                 Text("Accessibility write").tag(WriteMethod.axWrite)
             }
             .fixedSize()
             GroupDivider()
             milliseconds("Copy timeout:", settings.copyTimeoutMs)
-            milliseconds("Restore clipboard after paste:", settings.pasteRestoreDelayMs)
+            milliseconds("Restore clipboard after:", settings.pasteRestoreDelayMs)
             milliseconds("Wait for modifier keys:", settings.modifierReleaseTimeoutMs)
             GroupDivider()
             LabeledContent("Results:") {
                 VStack(alignment: .leading) {
-                    Toggle("Also save images to ~/Downloads/QuickTransform", isOn: settings.saveImagesToDownloads)
+                    Toggle("Save images to ~/Downloads/QuickTransform", isOn: settings.saveImagesToDownloads)
                     Toggle("Keep full text in the run log", isOn: Binding(
                         get: { model.local.keepFullTextInLog }, set: { model.local.keepFullTextInLog = $0 }))
-                    Hint("For debugging. This one applies only to this Mac.")
-                        .padding(.leading, 20)
                 }
             }
         }
@@ -151,13 +137,16 @@ struct BehaviorPage: View {
 
 struct AppsPage: View {
     @Environment(AppModel.self) private var model
+    @State private var showBuiltIn = false
+
+    private var shown: [String] { model.store.fileSettings.overriddenApps(includingBuiltIn: showBuiltIn) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Change how Quick Transform reads and writes text in specific apps.")
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(model.store.fileSettings.appOverrides.keys.sorted(), id: \.self) { bundleID in
+                    ForEach(shown, id: \.self) { bundleID in
                         OverrideRow(bundleID: bundleID, builtIn: model.store.fileSettings.isBuiltIn(bundleID), override: Binding(
                             get: { model.store.fileSettings.appOverrides[bundleID] ?? AppOverride() },
                             set: { o in model.store.update { $0.settings.appOverrides[bundleID] = o } }),
@@ -173,8 +162,13 @@ struct AppsPage: View {
             .background(Color(nsColor: .controlBackgroundColor))
             .clipShape(RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
-            Button("Add App…") { addApp() }
-            Hint("Clipboard-only apps never get a paste: results go to the clipboard. Terminals are clipboard-only by default, because pasting can run commands.")
+            .overlay { if shown.isEmpty { Text("No apps added").foregroundStyle(.secondary) } }
+            HStack {
+                Button("Add App…") { addApp() }
+                Spacer()
+                Toggle("Show built-in overrides", isOn: $showBuiltIn).toggleStyle(.checkbox)
+            }
+            Hint("Results for clipboard-only apps are never pasted. Terminals default to clipboard-only mode because pasting can execute commands.")
         }
     }
 
@@ -185,6 +179,8 @@ struct AppsPage: View {
         panel.prompt = "Add"
         guard panel.runModal() == .OK, let url = panel.url, let id = Bundle(url: url)?.bundleIdentifier else { return }
         model.store.update { $0.settings.appOverrides[id] = $0.settings.appOverrides[id] ?? AppOverride() }
+        // Or adding a terminal would seem to do nothing.
+        if model.store.fileSettings.isBuiltIn(id) { showBuiltIn = true }
     }
 }
 
@@ -208,7 +204,7 @@ private struct OverrideRow: View {
                         Image(systemName: AppSettings.builtInOverrides[bundleID] == nil ? "trash" : "arrow.uturn.backward")
                     }
                     .buttonStyle(.borderless)
-                    .help(AppSettings.builtInOverrides[bundleID] == nil ? "Remove" : "Restore the built-in default")
+                    .help(AppSettings.builtInOverrides[bundleID] == nil ? "Remove" : "Restore default")
                     .accessibilityLabel(AppSettings.builtInOverrides[bundleID] == nil ? "Remove override for \(appName)" : "Restore default for \(appName)")
                 }
             }
@@ -218,7 +214,7 @@ private struct OverrideRow: View {
                 Picker("Write", selection: $override.writeMethod) {
                     Text("Default").tag(WriteMethod?.none)
                     Text("Paste").tag(WriteMethod?.some(.paste))
-                    Text("AX write").tag(WriteMethod?.some(.axWrite))
+                    Text("Accessibility write").tag(WriteMethod?.some(.axWrite))
                 }
                 .fixedSize()
             }
@@ -246,25 +242,25 @@ struct GeneralPage: View {
                     }
             }
             GroupDivider()
-            LabeledContent("Show feedback:") {
+            LabeledContent("Feedback position:") {
                 PillPositionPicker(selection: Binding(
                     get: { model.store.fileSettings.pillPosition },
                     set: { position in model.store.update { $0.settings.pillPosition = position } }))
             }
             GroupDivider()
             PermissionRow(title: "Accessibility", granted: model.accessibilityGranted,
-                          detail: "Reads and replaces the selection, and posts ⌘C/⌘V.") {
+                          detail: "Reads and replaces selected text using ⌘C/⌘V.") {
                 Permissions.requestAccessibility()
                 Permissions.openAccessibilitySettings()
             }
             .padding(.bottom, 8)
-            PermissionRow(title: "Input Monitoring", granted: Permissions.canListenToEvents,
-                          detail: "May be needed for the chooser's keyboard handling.") {
+            PermissionRow(title: "Input monitoring", granted: Permissions.canListenToEvents,
+                          detail: "May be needed for chooser keyboard navigation.") {
                 Permissions.requestListenAccess()
                 Permissions.openInputMonitoringSettings()
             }
             GroupDivider()
-            LabeledContent("Configuration file:") {
+            LabeledContent("Config file:") {
                 VStack(alignment: .leading) {
                     Text((model.store.file.url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -276,7 +272,7 @@ struct GeneralPage: View {
                     if let err = model.store.loadError {
                         Label(err, systemImage: "xmark.octagon.fill").foregroundStyle(.red)
                     }
-                    Hint("To share it, for example in dotfiles, move it to ~/.config/quick-transform/config.json (a symlink works) and relaunch. API keys and this Mac's state are never stored in it.")
+                    Hint("To sync via dotfiles, move or symlink this file to ~/.config/quick-transform/config.json, then relaunch. API keys and local state aren’t stored in this file.")
                 }
             }
         }

@@ -33,7 +33,7 @@ struct PillPositionPicker: View {
         // Puts the form's label at the top of the pictures instead of next to the names.
         .alignmentGuide(.firstTextBaseline) { _ in 16 }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Show feedback")
+        .accessibilityLabel("Feedback position")
     }
 }
 

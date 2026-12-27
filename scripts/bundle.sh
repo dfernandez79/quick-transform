@@ -25,6 +25,17 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/QuickTransform" "$APP/Contents/MacOS/QuickTransform"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Resources/MenuBarIcon.pdf" "$APP/Contents/Resources/MenuBarIcon.pdf"
+# Writes Assets.car and AppIcon.icns. Info.plist already has the icon keys, but
+# actool insists on writing its partial plist somewhere.
+xcrun actool "$ROOT/Resources/AppIcon.icon" \
+  --compile "$APP/Contents/Resources" --app-icon AppIcon \
+  --platform macosx --minimum-deployment-target 26.0 \
+  --output-partial-info-plist "$ROOT/build/AppIcon-partial.plist" \
+  --errors --warnings --output-format human-readable-text >&2
+# The welcome window's icon in dark mode: an app can't ask macOS for that version.
+"$DEVELOPER_DIR/../Applications/Icon Composer.app/Contents/Executables/ictool" "$ROOT/Resources/AppIcon.icon" \
+  --export-image --output-file "$APP/Contents/Resources/AppIconDark.png" \
+  --platform macOS --rendition Dark --width 104 --height 104 --scale 2 >/dev/null
 
 codesign --force --options runtime --timestamp=none \
   --entitlements "$ROOT/Resources/QuickTransform.entitlements" \

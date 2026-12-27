@@ -243,7 +243,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
         default:
             return
         }
-        if editCommandsWindow == nil, settingsWindow == nil { model?.catalog.unload() }
+        if editCommandsWindow == nil { model?.catalog.unload() }
         Task {
             // After AppKit is done with the window: give the freed pages back.
             try? await Task.sleep(for: .seconds(1))

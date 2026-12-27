@@ -33,7 +33,7 @@ struct CommandEditor: View {
                         .toggleStyle(.switch)
                         .controlSize(.small)
                         .labelsHidden() // VoiceOver still reads it
-                        .help(command.wrappedValue.enabled ? "Turn off this command" : "Turn on this command")
+                        .help(command.wrappedValue.enabled ? "Disable command" : "Enable command")
                 }
                 IssueList(issues: issues.filter { $0 == .emptyName })
                 if let renamed { Label(renamed, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
@@ -70,7 +70,7 @@ struct CommandEditor: View {
             command.action.script.map { ScriptSyntax.commandNames($0.script).contains(nameBefore) } ?? false
         }
         guard !scripts.isEmpty else { return nil }
-        return "\(scripts.map { "“\($0.displayName)”" }.formatted()) still \(scripts.count == 1 ? "uses" : "use") the old name, “\(nameBefore)”."
+        return "\(scripts.map { "“\($0.displayName)”" }.formatted()) still \(scripts.count == 1 ? "references" : "reference") “\(nameBefore)”."
     }
 
     private var needsApproval: Bool {
@@ -79,7 +79,7 @@ struct CommandEditor: View {
 
     private var approvalRow: some View {
         HStack(spacing: 8) {
-            Label("This script needs your approval to run on this Mac.", systemImage: "hand.raised.fill").foregroundStyle(.orange)
+            Label("This script requires approval to run.", systemImage: "hand.raised.fill").foregroundStyle(.orange)
             Spacer()
             Button("Review…") { model.windows.showReview(commandID) }
         }
@@ -267,7 +267,7 @@ private struct TransformationTab: View {
                 row("Transform with") {
                     Picker("Transform with", selection: engine) {
                         Section("AI model") {
-                            Text("Apple, on device").tag(Engine.model(.appleOnDevice))
+                            Text("Apple Intelligence (On-Device)").tag(Engine.model(.appleOnDevice))
                             Text("OpenRouter").tag(Engine.model(.openRouter))
                         }
                         Section("Code") {
@@ -284,8 +284,10 @@ private struct TransformationTab: View {
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
 
             if let prompt {
-                privacyNote(prompt.wrappedValue)
-                IssueList(issues: issues)
+                if prompt.wrappedValue.provider == .appleOnDevice, case .unavailable(let reason) = AppleFMProvider.availabilityReason() {
+                    Label(reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+                IssueList(issues: issues.filter { $0 != .missingModel }) // that one is beside the model
                 PlainTextView(text: prompt.prompt, kind: .prompt, inserter: inserter)
                     .editorBox()
                 promptFooter(prompt.wrappedValue)
@@ -319,6 +321,13 @@ private struct TransformationTab: View {
     @ViewBuilder private func openRouterRows(_ prompt: Binding<PromptAction>) -> some View {
         Divider().padding(.horizontal, 12)
         row("Model") {
+            if issues.contains(.missingModel) {
+                let message = ValidationIssue.missingModel.description
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .help(message)
+                    .accessibilityLabel(message)
+            }
             TextField("Model", text: prompt.model, prompt: Text("vendor/model"))
                 .textFieldStyle(.roundedBorder)
                 .labelsHidden()
@@ -333,33 +342,28 @@ private struct TransformationTab: View {
         row("Reasoning effort") {
             Picker("Reasoning effort", selection: prompt.effort) {
                 Text("Model default").tag(ReasoningEffort?.none)
-                ForEach(ReasoningEffort.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(ReasoningEffort?.some($0)) }
+                ForEach(ReasoningEffort.allCases, id: \.self) { Text($0.label).tag(ReasoningEffort?.some($0)) }
             }
             .labelsHidden()
             .fixedSize()
         }
     }
 
-    @ViewBuilder private func privacyNote(_ prompt: PromptAction) -> some View {
-        Group {
-            if prompt.provider == .openRouter {
-                Label("Text is sent to OpenRouter.", systemImage: "network")
-            } else if case .unavailable(let reason) = AppleFMProvider.availabilityReason() {
-                Label(reason, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-            } else {
-                Label("Text stays on this Mac.", systemImage: "lock.laptopcomputer")
-            }
-        }
-        .foregroundStyle(.secondary)
-    }
-
     private func promptFooter(_ prompt: PromptAction) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            if !TemplateRenderer.placeholders(in: prompt.prompt).contains(.selection) {
-                Text("The selected text is added at the end.").foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                if prompt.provider == .openRouter {
+                    Label("Text is sent to OpenRouter.", systemImage: "network")
+                } else {
+                    Label("Text stays on this Mac.", systemImage: "lock.laptopcomputer")
+                }
+                if !TemplateRenderer.placeholders(in: prompt.prompt).contains(.selection) {
+                    Text("Selected text is appended automatically.")
+                }
             }
+            .foregroundStyle(.secondary)
             Spacer()
-            Menu("Insert Placeholder…") {
+            Menu("Insert Placeholder") {
                 ForEach(Placeholder.allCases, id: \.self) { p in
                     Button("\(p.label)  \(p.token)") { inserter.insert(p.token) }
                 }
@@ -393,23 +397,23 @@ private struct BehaviorTab: View {
                     }
                 }
                 if prompt?.wrappedValue.resultKind == .image {
-                    LabeledContent("Send it to", value: "Clipboard, always for images")
+                    LabeledContent("Send result to", value: "Clipboard (always for images)")
                 } else {
                     Picker(selection: $command.output) {
                         Text("Replace selection").tag(OutputMode.replace)
                         Text("Copy to clipboard").tag(OutputMode.clipboard)
                     } label: {
-                        Text(prompt == nil ? "Send text to" : "Send it to")
-                        if prompt == nil { Text("Anything else goes to the clipboard.") }
+                        Text(prompt == nil ? "Send text to" : "Send result to")
+                        if prompt == nil { Text("Other formats go to the clipboard.") }
                     }
                 }
                 Picker("When nothing is selected", selection: $command.emptySelection) {
                     ForEach(EmptySelectionPolicy.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
-                LabeledContent("Stop after") {
+                LabeledContent("Timeout") {
                     HStack {
                         Text("\(Int(command.timeoutSeconds)) seconds")
-                        Stepper("Stop after", value: Binding(
+                        Stepper("Timeout", value: Binding(
                             get: { Int(command.timeoutSeconds) },
                             set: { command.timeout = .seconds($0) }), in: 1...600, step: 5)
                             .labelsHidden()
@@ -418,9 +422,9 @@ private struct BehaviorTab: View {
                 IssueList(issues: issues)
             }
             if let prompt, prompt.wrappedValue.resultKind == .text {
-                Section("Clean up the answer") {
+                Section("Output cleanup") {
                     Toggle("Trim whitespace", isOn: prompt.postProcess.trim)
-                    Toggle("Match the selection’s last line break", isOn: prompt.postProcess.matchTrailingNewline)
+                    Toggle("Preserve trailing line break", isOn: prompt.postProcess.matchTrailingNewline)
                 }
             }
             if let script { ScriptPermissions(script: script) }
@@ -437,21 +441,25 @@ struct ModelPicker: View {
     @State private var query = ""
 
     var body: some View {
-        let models = model.catalog.models(for: kind).filter {
+        let all = model.catalog.models(for: kind)
+        let models = all.filter {
             query.isEmpty || $0.id.localizedCaseInsensitiveContains(query) || $0.displayName.localizedCaseInsensitiveContains(query)
         }
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                TextField("Search \(kind == .image ? "image" : "text") models", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                SearchField(prompt: "Search \(kindName) models", text: $query)
                 Button {
                     Task { await model.catalog.refreshIfStale(force: true) }
-                } label: { Image(systemName: "arrow.clockwise") }
-                    .help("Refresh the model list")
-                    .disabled(model.catalog.isLoading)
+                } label: {
+                    // The hidden icon keeps the button's size.
+                    Image(systemName: "arrow.clockwise")
+                        .opacity(model.catalog.isLoading ? 0 : 1)
+                        .overlay { if model.catalog.isLoading { ProgressView().controlSize(.mini) } }
+                }
+                .help("Refresh the model list")
+                .accessibilityLabel(model.catalog.isLoading ? "Loading the model list" : "Refresh the model list")
+                .disabled(model.catalog.isLoading)
             }
-            if model.catalog.isLoading { ProgressView().controlSize(.small) }
-            if let err = model.catalog.lastError { Text(err).font(.caption).foregroundStyle(.red) }
             List(models) { m in
                 Button {
                     selection = m.id
@@ -466,12 +474,16 @@ struct ModelPicker: View {
                 }
                 .buttonStyle(.plain)
             }
+            .scrollContentBackground(.hidden) // only the popover's own glass
             .overlay {
                 if models.isEmpty, !model.catalog.isLoading {
-                    Text(model.catalog.catalog == nil ? "Press ↻ to load the model list." : "No matching models.")
+                    Text(model.catalog.catalog == nil ? "Press ↻ to load the model list." : "No matching models")
                         .foregroundStyle(.secondary)
                 }
             }
+            status(count: all.count)
+                .font(.caption)
+                .lineLimit(1)
         }
         .padding(10)
         .frame(width: 380, height: 420)
@@ -479,5 +491,19 @@ struct ModelPicker: View {
         .multilineTextAlignment(.leading)
         .onAppear { model.catalog.load() }
         .task { await model.catalog.refreshIfStale() }
+    }
+
+    private var kindName: String { kind == .image ? "image" : "text" }
+
+    /// Always one line, so nothing moves while the list loads.
+    @ViewBuilder private func status(count: Int) -> some View {
+        if let error = model.catalog.lastError, !model.catalog.isLoading {
+            Text(error).foregroundStyle(.red).help(error)
+        } else if let catalog = model.catalog.catalog {
+            Text("\(count) \(kindName) models, updated \(catalog.fetchedAt.formatted(.relative(presentation: .named)))")
+                .foregroundStyle(.secondary)
+        } else {
+            Text(model.catalog.isLoading ? "Loading the model list…" : "No model list yet").foregroundStyle(.secondary)
+        }
     }
 }

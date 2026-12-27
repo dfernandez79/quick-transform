@@ -125,7 +125,7 @@ final class ConfigStore {
             lastWritten = data
             try file.write(data) // follows a symlink instead of replacing it
         } catch {
-            onExternalError?("Could not save config.json: \(error.localizedDescription)")
+            onExternalError?("Couldn’t save config.json: \(error.localizedDescription)")
         }
     }
 

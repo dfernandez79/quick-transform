@@ -22,10 +22,10 @@ public enum EmptySelectionPolicy: String, Codable, Sendable, CaseIterable {
     /// Its name in the editor.
     public var label: String {
         switch self {
-        case .abort: "Show an error"
-        case .useClipboard: "Use the clipboard"
-        case .selectAll: "Select all, then run"
-        case .insert: "Insert the result"
+        case .abort: "Show error"
+        case .useClipboard: "Use clipboard"
+        case .selectAll: "Select all and run"
+        case .insert: "Insert at cursor"
         }
     }
 }
@@ -33,11 +33,22 @@ public enum EmptySelectionPolicy: String, Codable, Sendable, CaseIterable {
 public enum ProviderID: String, Codable, Sendable, CaseIterable {
     case appleOnDevice
     case openRouter
+
+    /// Its name in the run log.
+    public var label: String {
+        switch self {
+        case .appleOnDevice: "Apple Intelligence"
+        case .openRouter: "OpenRouter"
+        }
+    }
 }
 
 /// OpenRouter `reasoning.effort` levels, as listed in its reasoning-tokens guide.
 public enum ReasoningEffort: String, Codable, Sendable, CaseIterable {
     case none, minimal, low, medium, high, xhigh, max
+
+    /// Its name in the editor and the run log.
+    public var label: String { self == .xhigh ? "Extra High" : rawValue.capitalized }
 }
 
 public enum ResultKind: String, Codable, Sendable, CaseIterable {
@@ -101,7 +112,7 @@ public struct PromptAction: Codable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         provider = try c.decode(ProviderID.self, forKey: .provider)
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? ""
-        prompt = try c.decodeIfPresent(String.self, forKey: .prompt) ?? LegacyPrompt(from: decoder).merged
+        prompt = try c.decodeIfPresent(String.self, forKey: .prompt) ?? Placeholder.selection.token
         effort = try c.decodeIfPresent(ReasoningEffort.self, forKey: .effort)
         temperature = try c.decodeIfPresent(Double.self, forKey: .temperature)
         maxOutputTokens = try c.decodeIfPresent(Int.self, forKey: .maxOutputTokens)
@@ -119,49 +130,6 @@ public struct PromptAction: Codable, Sendable, Equatable {
         try c.encodeIfPresent(maxOutputTokens, forKey: .maxOutputTokens)
         try c.encode(resultKind, forKey: .resultKind)
         if postProcess != .default { try c.encode(postProcess, forKey: .postProcess) }
-    }
-}
-
-/// Version 1 of config.json split the prompt into `instructions` and
-/// `template`, with `context` switches that had to be on for a placeholder to
-/// be filled in. Reads those fields as one prompt that sends the same things.
-private struct LegacyPrompt: Decodable {
-    struct Context: Decodable {
-        var appName: Bool?
-        var windowTitle: Bool?
-        var url: Bool?
-        var clipboard: Bool?
-        var surroundingText: Int?
-        var dateTime: Bool?
-    }
-
-    var instructions: String?
-    var template: String?
-    var context: Context?
-
-    var merged: String {
-        let body = (template ?? Placeholder.selection.token).replacing(TemplateRenderer.pattern) { match in
-            guard match.output.2 == nil, let placeholder = Placeholder(rawValue: String(match.output.1)) else {
-                return String(match.output.0)
-            }
-            let characters = context?.surroundingText ?? 0
-            let wasOn = switch placeholder {
-            case .selection: true
-            case .app: context?.appName ?? false
-            case .windowTitle: context?.windowTitle ?? false
-            case .url: context?.url ?? false
-            case .clipboard: context?.clipboard ?? false
-            case .date: context?.dateTime ?? false
-            case .before, .after: characters > 0
-            }
-            // A placeholder that was switched off sent nothing, so it must not start to now.
-            guard wasOn else { return "" }
-            guard placeholder.takesLines else { return String(match.output.0) }
-            return "{{\(placeholder.rawValue):\(max(1, (characters + 79) / 80))}}"
-        }
-        return [instructions ?? "", body]
-            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-            .joined(separator: "\n\n")
     }
 }
 

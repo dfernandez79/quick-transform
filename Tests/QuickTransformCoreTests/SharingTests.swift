@@ -73,10 +73,21 @@ struct SharingTests {
         #expect(decoded.settings.isBuiltIn("com.googlecode.iterm2"))
     }
 
-    @Test func oldFilesWithBuiltInsAndLocalStateGetCleanedUp() throws {
-        // What the first version wrote: built-ins inline, plus machine state.
+    @Test func customOverridesAreListedFirst() {
+        var settings = AppSettings()
+        settings.appOverrides["zz.example.Editor"] = AppOverride(preferCopy: true)
+        settings.appOverrides["com.googlecode.iterm2"] = AppOverride() // a changed built-in
+        let custom = ["com.googlecode.iterm2", "zz.example.Editor"]
+        #expect(settings.overriddenApps(includingBuiltIn: false) == custom)
+        let all = settings.overriddenApps(includingBuiltIn: true)
+        #expect(Array(all.prefix(2)) == custom)
+        #expect(all.count == settings.appOverrides.count)
+        #expect(all.dropFirst(2).allSatisfy(settings.isBuiltIn))
+    }
+
+    @Test func builtInsAndLocalStateInTheFileGetCleanedUp() throws {
         let old = """
-        { "version": 1, "commands": [],
+        { "commands": [],
           "settings": { "shortcutsPaused": true, "keepFullTextInLog": true,
                         "appOverrides": { "com.apple.Terminal": { "clipboardOnly": true, "preferCopy": false } } } }
         """

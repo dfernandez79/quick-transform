@@ -266,7 +266,7 @@ private final class Session {
         defer { JS_FreeValue(context, transform) }
         guard JS_IsFunction(context, transform) else {
             if JS_IsException(transform) { throw failure() }
-            throw ScriptError("The script needs “export default” with a function.")
+            throw ScriptError("Script must export a default function.")
         }
         let promise = JS_Call(context, start, qt_undefined(), 1, &transform)
         defer { JS_FreeValue(context, promise) }
@@ -333,7 +333,7 @@ private final class Session {
                 return JS_DupValue(context, promise)
             }
             guard !calls.isEmpty else {
-                throw ScriptError("The script waits for something that never happens.")
+                throw ScriptError("Script waited on an operation that never finished.")
             }
             guard let next = mailbox.next() else { throw CancellationError() }
             finish(next.id, next.result)
@@ -431,7 +431,7 @@ private final class Session {
         // With no memory left there may not even be an error object.
         if JS_IsNull(thrown) { return ScriptError(Self.outOfMemory) }
         guard JS_IsError(thrown) else {
-            var error = ScriptError(string(thrown) ?? "The script threw something that can't be shown.")
+            var error = ScriptError(string(thrown) ?? "Script threw an unprintable error.")
             error.isFromScript = true
             return error
         }
@@ -509,7 +509,7 @@ private final class Session {
             return .string(String(decoding: UnsafeRawBufferPointer(start: characters, count: length), as: UTF8.self))
         }
         guard JS_IsObject(value) else { throw ScriptError("A script can only pass text, numbers, bytes, lists and objects.") }
-        guard depth < Self.maxDepth else { throw ScriptError("An object is nested too deeply, or contains itself.") }
+        guard depth < Self.maxDepth else { throw ScriptError("Object is nested too deeply or has a circular reference.") }
 
         if JS_GetTypedArrayType(value) == JS_TYPED_ARRAY_UINT8.rawValue {
             var length = 0

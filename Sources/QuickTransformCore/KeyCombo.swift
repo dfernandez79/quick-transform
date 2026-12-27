@@ -85,7 +85,7 @@ public struct KeyCombo: Hashable, Sendable, Codable {
             guard let match = Modifiers.named.first(where: { $0.1 == name.lowercased() }) else {
                 throw DecodingError.dataCorruptedError(
                     forKey: .modifiers, in: c,
-                    debugDescription: "Unknown modifier \"\(name)\". Use control, option, shift or command.")
+                    debugDescription: "Unknown modifier “\(name)”. Use control, option, shift, or command.")
             }
             mods.insert(match.0)
         }

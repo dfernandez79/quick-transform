@@ -15,15 +15,15 @@ public enum ValidationIssue: Equatable, Sendable, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .emptyName: "The command needs a name."
+        case .emptyName: "Enter a command name."
         case .unknownPlaceholder(let name): "Unknown placeholder {{\(name)}}."
-        case .imageOnDevice: "The on-device model returns text only. Choose an OpenRouter image model."
-        case .missingModel: "Choose an OpenRouter model."
-        case .missingOpenRouterKey: "Add an OpenRouter API key in Settings → Providers."
+        case .imageOnDevice: "The on-device model supports text only."
+        case .missingModel: "Choose a model"
+        case .missingOpenRouterKey: "Add an OpenRouter key in Settings → Providers."
         case .invalidTimeout: "Timeout must be between 1 and 600 seconds."
-        case .permissionOff(let permission): "The script uses something that is off. Turn on “\(permission.label)” in Behavior."
-        case .unknownCommand(let name): "The script runs “\(name)”, but no command has that name."
-        case .invalidHost(let host): "“\(host)” isn't a host name. Write it like api.example.com."
+        case .permissionOff(let permission): "Requires “\(permission.label)”. Enable it in Behavior."
+        case .unknownCommand(let name): "No command named “\(name)”."
+        case .invalidHost(let host): "“\(host)” isn’t a valid host name (e.g., api.example.com)."
         }
     }
 }

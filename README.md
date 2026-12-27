@@ -37,7 +37,6 @@ The config file is plain JSON, and the app reloads it when it changes on disk. A
 
 ```json
 {
-  "version": 2,
   "commands": [
     {
       "name": "Shout",
@@ -49,8 +48,7 @@ The config file is plain JSON, and the app reloads it when it changes on disk. A
 ```
 
 - **Placeholders:** `{{selection}}`, `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{date}}`, and `{{before:10}}` and `{{after:10}}` for that many lines around the selection. Only what the prompt has a placeholder for is sent.
-- **Optional:** `"temperature"` and `"maxOutputTokens"` can be set on the action. They are not in the app.
-- **Version 1 files** (`"instructions"`, `"template"`, `"context"`) are still read, and are rewritten as version 2 on the next edit.
+- **Optional:** `"temperature"` and `"maxOutputTokens"` can be set on the action. They are not in the app. If a model runs out of tokens before answering, raise `"maxOutputTokens"`.
 - **Secrets:** API keys are kept in the Keychain, never in this file.
 
 ## Scripts
@@ -71,17 +69,17 @@ It can use more than the selection, but only what you turn on in **Behavior**. E
 | App and window title | `input.app`, `input.windowTitle` |
 | Page URL | `input.url` |
 | Clipboard | `input.clipboard` |
-| Text around the selection | `input.before`, `input.after`, up to 4,000 characters each |
-| Ask AI models | `tools.generateText({ prompt })`, `tools.generateImage({ model, prompt })`. Also `provider`, `effort`, `temperature` and `maxOutputTokens` |
+| Surrounding text | `input.before`, `input.after`, up to 4,000 characters each |
+| Use AI models | `tools.generateText({ prompt })`, `tools.generateImage({ model, prompt })`. Also `provider`, `effort`, `temperature` and `maxOutputTokens` |
 | Run other commands | `tools.runCommand("Name", text)` |
-| Fetch from the network | `tools.fetch(url, { method, headers, body })`, `https` only. You can limit it to some hosts |
+| Network access | `tools.fetch(url, { method, headers, body })`, `https` only. You can limit it to some hosts |
 | Run shell commands | `tools.shell(command, { stdin, output })`, in your login shell and home folder |
 
 All tools return promises, so use `await`. `console.log` writes to the run's entry in the log. There are no imports, timers or `Intl`.
 
 **What it returns.** A string replaces the selection, exactly as returned. `{ type, data }` goes to the clipboard, with any MIME type macOS knows and a string or bytes. A list of those puts the same thing on the clipboard in several formats.
 
-**A diagram from a description.** With "Ask AI models" and "Run shell commands" on, and [Mermaid's CLI](https://github.com/mermaid-js/mermaid-cli) installed (`npm install -g @mermaid-js/mermaid-cli`):
+**A diagram from a description.** With "Use AI models" and "Run shell commands" on, and [Mermaid's CLI](https://github.com/mermaid-js/mermaid-cli) installed (`npm install -g @mermaid-js/mermaid-cli`):
 
 ```js
 export default async function (input, tools) {
@@ -105,7 +103,7 @@ Pass text to the shell through `stdin`, as here. Text placed inside the command 
 export default (input) => `[${input.selection}](${input.url})`;
 ```
 
-**A snippet**, with "When nothing is selected" set to "Insert the result" in the Behavior tab:
+**A snippet**, with "When nothing is selected" set to "Insert at cursor" in the Behavior tab:
 
 ```js
 export default () => "Kind regards,\nThe support team";
@@ -133,7 +131,7 @@ The names for `permissions` are `app`, `url`, `clipboard`, `surroundingText`, `m
 `config.json` holds only your commands and settings, so it is safe to commit to a public repository:
 
 - **API keys** live in the macOS Keychain, never in the file.
-- **This Mac's state** stays out of the file: Pause Shortcuts, "Keep full text in the run log", and the Debug menu's read and write methods are stored in the app's local preferences.
+- **This Mac's state** stays out of the file: "Keep full text in the run log", and Pause Shortcuts and the read and write methods of the Debug menu (hold ⌥ while opening the menu bar icon), are stored in the app's local preferences.
 - **Script approvals** are kept on each Mac, so a script from your dotfiles asks once on every Mac.
 - **Built-in app overrides** (the terminals that only get clipboard output) are not written. Only overrides you add or change are.
 

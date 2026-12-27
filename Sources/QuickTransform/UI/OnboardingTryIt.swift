@@ -31,12 +31,12 @@ struct OnboardingTryIt: View {
     }
 
     private var status: String {
-        guard model.accessibilityGranted else { return "This needs Accessibility access. Go back to allow it." }
-        if model.local.shortcutsPaused { return "Shortcuts are paused. Resume them from the menu bar." }
+        guard model.accessibilityGranted else { return "Requires Accessibility access. Go back to grant it." }
+        if model.local.shortcutsPaused { return "Shortcuts are paused. Hold ⌥, open the menu bar icon, and turn off Debug → Pause Shortcuts." }
         switch lastOutcome {
         case .replaced: return "Replaced. It works the same way in other apps."
-        case .copied, .copiedFallback: return "The result is on the clipboard."
-        case nil: return "Show Commands in the menu bar lists them all."
+        case .copied, .copiedFallback: return "Copied to clipboard."
+        case nil: return "Use Show Commands in the menu bar to see all commands."
         }
     }
 

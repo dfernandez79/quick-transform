@@ -6,6 +6,15 @@ public enum OutputOutcome: String, Codable, Sendable, Equatable {
     case copied
     /// Replace was wanted but the target was not editable, was clipboard-only, or changed.
     case copiedFallback
+
+    /// Its name in the run log.
+    public var label: String {
+        switch self {
+        case .replaced: "Replaced"
+        case .copied: "Copied"
+        case .copiedFallback: "Copied (fallback)"
+        }
+    }
 }
 
 public enum RunPhase: Equatable, Sendable {

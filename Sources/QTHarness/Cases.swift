@@ -291,6 +291,32 @@ enum Cases {
         return r
     }
 
+    /// The app is in the Dock and ⌘-Tab until its last window closes.
+    static func dockIcon() -> CaseResult {
+        var r = CaseResult(target: "Dock", test: "icon only with a window open", status: .fail, detail: "")
+        func inDock(_ expected: Bool) -> Bool {
+            Driver.wait(3) {
+                NSRunningApplication.runningApplications(withBundleIdentifier: "app.quicktransform").first?.activationPolicy == (expected ? .regular : .accessory)
+            }
+        }
+        let before = inDock(false)
+        guard Driver.chooseMenuItem("Edit Commands…"), let edit = Driver.appWindow("Edit Commands") else { r.detail = "no Edit Commands window"; return r }
+        let one = inDock(true)
+        Driver.screenshot("dock")
+        guard Driver.chooseMenuItem("Settings…"), let settings = Driver.appWindow("General") else { r.detail = "no Settings window"; return r }
+        func close(_ window: AXUIElement) {
+            if let button = Driver.attr(window, kAXCloseButtonAttribute) { Driver.perform((button as! AXUIElement)) }
+            Driver.pause(ms: 700)
+        }
+        close(settings)
+        let stillOne = inDock(true)
+        close(edit)
+        let after = inDock(false)
+        r.status = before && one && stillOne && after ? .pass : .fail
+        r.detail = "hidden before: \(before); with a window: \(one); with one of two closed: \(stillOne); hidden after: \(after)"
+        return r
+    }
+
     /// What a model says when it fails can quote the text, so it stays out of both logs.
     static func modelErrorIsPrivate(fixtures: Fixtures, textEdit: Target) -> CaseResult {
         var r = CaseResult(target: "TextEdit", test: "a model's error message isn't logged", status: .setupFailed, detail: "")

@@ -112,6 +112,7 @@ if only == nil || only!.contains("cancel") {
     _ = textEdit.prepare(fixtures) // warm-up, as above
     Driver.pause(ms: 3000)
     record(Cases.debugMenu())
+    record(Cases.dockIcon())
     record(Cases.cancelWhilePasting(fixtures: fixtures, textEdit: textEdit))
     record(Cases.errorButtonLabels(fixtures: fixtures, textEdit: textEdit))
     record(Cases.modelErrorIsPrivate(fixtures: fixtures, textEdit: textEdit))

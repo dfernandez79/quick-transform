@@ -315,6 +315,9 @@ final class WindowManager: NSObject, NSWindowDelegate {
             return
         }
         if editCommandsWindow == nil { model?.unloadCatalogs() }
+        if [editCommandsWindow, settingsWindow, logWindow, onboardingWindow, reviewWindow].allSatisfy({ $0 == nil }) {
+            NSApp.setActivationPolicy(.accessory)
+        }
         Task {
             // After AppKit is done with the window: give the freed pages back.
             try? await Task.sleep(for: .seconds(1))
@@ -439,6 +442,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
         // Come to the user's Space instead of staying on the one it was opened in.
         window.collectionBehavior.insert(.moveToActiveSpace)
         if window.isMiniaturized { window.deminiaturize(nil) }
+        // In the Dock and ⌘-Tab while it has a window. The floating list doesn't count.
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
         window.orderFrontRegardless()

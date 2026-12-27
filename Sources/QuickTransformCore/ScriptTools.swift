@@ -105,7 +105,7 @@ public enum ScriptTools {
         }
         guard command.enabled else { throw ScriptError("“\(name)” is turned off.", forLog: "A command the script runs is turned off.") }
         guard !running.contains(command.id) else {
-            throw ScriptError("“\(name)” is already running, so it can't run again inside itself.",
+            throw ScriptError("“\(name)” is already running and can’t run recursively.",
                               forLog: "A command the script runs is already running, so it can't run again inside itself.")
         }
         return command
@@ -129,7 +129,7 @@ public enum ScriptTools {
 
     public static func shellCall(_ arguments: [ScriptValue]) throws(ScriptError) -> ShellCall {
         guard case .string(let command)? = arguments.first, !command.isEmpty else { throw ScriptError("tools.shell needs a command.") }
-        guard !command.contains("\0") else { throw ScriptError("tools.shell can't run a command with a zero character. Pass text with “stdin”.") }
+        guard !command.contains("\0") else { throw ScriptError("tools.shell commands can’t contain null bytes. Pass text via “stdin”.") }
         let options = try ToolOptions(arguments.dropFirst().first, tool: "shell", known: ["stdin", "output"])
         return ShellCall(command: command, stdin: try options.data("stdin") ?? Data(),
                          bytes: try options.choice("output", ShellOutput.self) == .bytes)
@@ -150,7 +150,7 @@ public enum ScriptTools {
         request.method = try options.string("method")?.uppercased() ?? "GET"
         request.headers = try options.strings("headers")
         if request.body != nil, ["GET", "HEAD"].contains(request.method) {
-            throw ScriptError("tools.fetch can't send a “body” with \(request.method). Set “method”, for example to POST.")
+            throw ScriptError("tools.fetch can’t send a body with \(request.method). Use a method like POST.")
         }
         return request
     }

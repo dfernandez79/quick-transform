@@ -67,7 +67,7 @@ final class CommandRunner {
                 guard output.status == 0 else {
                     let stderr = String(decoding: output.stderr, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
                     if !stderr.isEmpty { log.add(stderr) }
-                    throw ScriptError("The shell command failed with status \(output.status). The log has what it printed.")
+                    throw ScriptError("Shell command failed (exit \(output.status)). Check Run Log for output.")
                 }
                 return ScriptTools.shellValue(output, bytes: call.bytes)
             },

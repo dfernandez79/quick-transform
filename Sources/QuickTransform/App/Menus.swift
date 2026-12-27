@@ -69,7 +69,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
         if model.coordinator.isRunning {
-            menu.addItem(ActionMenuItem("Cancel Current Run") { model.coordinator.cancel() })
+            menu.addItem(ActionMenuItem("Cancel Run") { model.coordinator.cancel() })
             menu.addItem(.separator())
         }
         menu.addItem(ActionMenuItem("Show Commands") { model.windows.showCommands() })
@@ -78,8 +78,6 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem("Copy Last Result", enabled: model.coordinator.hasLastResult) { model.coordinator.copyLastResult() })
         menu.addItem(ActionMenuItem("Recent Runs…") { model.openLog(selecting: model.runLog.records.last?.id) })
-        let paused = model.local.shortcutsPaused
-        menu.addItem(ActionMenuItem("Pause Shortcuts", checked: paused) { model.setPaused(!paused) })
         // For troubleshooting: only when the menu is opened with ⌥ held.
         if NSEvent.modifierFlags.contains(.option) { menu.addItem(submenu("Debug", debugItems())) }
         menu.addItem(.separator())
@@ -87,19 +85,22 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     private func debugItems() -> [NSMenuItem] {
-        let (local, coordinator, windows) = (model.local, model.coordinator, model.windows)
+        let (model, local, coordinator, windows) = (model, model.local, model.coordinator, model.windows)
+        let paused = local.shortcutsPaused
         // Read and write methods apply to this Mac only: never written to config.json.
         let read: [(String, ReadMethod?)] = [("From config.json", nil), ("AX, then ⌘C", .auto), ("Always ⌘C", .copy)]
         let write: [(String, WriteMethod?)] = [("From config.json", nil), ("Paste (⌘V)", .paste), ("AX write", .axWrite)]
         return [
-            submenu("Read method", read.map { title, method in
+            ActionMenuItem("Pause Shortcuts", checked: paused) { model.setPaused(!paused) },
+            .separator(),
+            submenu("Read Method", read.map { title, method in
                 ActionMenuItem(title, checked: local.debugReadMethod == method) { local.debugReadMethod = method }
             }),
-            submenu("Write method", write.map { title, method in
+            submenu("Write Method", write.map { title, method in
                 ActionMenuItem(title, checked: local.debugWriteMethod == method) { local.debugWriteMethod = method }
             }),
-            ActionMenuItem("Fake provider (2 s, uppercase)", checked: coordinator.debugFakeProvider) { coordinator.debugFakeProvider.toggle() },
-            ActionMenuItem("Force provider error", checked: coordinator.debugForceError) { coordinator.debugForceError.toggle() },
+            ActionMenuItem("Fake Provider (2s, Uppercase)", checked: coordinator.debugFakeProvider) { coordinator.debugFakeProvider.toggle() },
+            ActionMenuItem("Force Provider Error", checked: coordinator.debugForceError) { coordinator.debugForceError.toggle() },
             .separator(),
             ActionMenuItem("Show Welcome Window…") { windows.showOnboarding() },
         ]

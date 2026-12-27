@@ -11,9 +11,9 @@ struct AppleFMProvider: ModelProvider {
         case .available:
             return .ready
         case .unavailable(.deviceNotEligible):
-            return .unavailable("This Mac can't run Apple Intelligence")
+            return .unavailable("Apple Intelligence isn’t supported on this Mac.")
         case .unavailable(.appleIntelligenceNotEnabled):
-            return .unavailable("Turn on Apple Intelligence in System Settings")
+            return .unavailable("Enable Apple Intelligence in System Settings.")
         case .unavailable(.modelNotReady):
             return .unavailable("The on-device model is still downloading")
         case .unavailable:

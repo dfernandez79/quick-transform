@@ -33,7 +33,7 @@ struct ProvidersPage: View {
             LabeledContent("OpenRouter key:") {
                 VStack(alignment: .leading) {
                     if model.hasOpenRouterKey {
-                        Text("Saved in the Keychain")
+                        Text("Saved in Keychain")
                         HStack {
                             Button("Verify Key") { verify() }.disabled(verifying)
                             Button("Remove Key", role: .destructive) {
@@ -52,7 +52,7 @@ struct ProvidersPage: View {
                         .disabled(keyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     if let verifyError { Label(verifyError, systemImage: "xmark.octagon.fill").foregroundStyle(.red) }
-                    Hint("Text sent to OpenRouter leaves this Mac. The key is read from the Keychain only when a request is made.")
+                    Hint("Text is sent to OpenRouter. The key is read from Keychain only during requests.")
                 }
             }
             .padding(.bottom, 8)
@@ -73,7 +73,7 @@ struct ProvidersPage: View {
                     case .unavailable(let reason):
                         Label { Text(reason) } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
                     }
-                    Hint("Runs on this Mac. The context window is small, so long selections need an OpenRouter model.")
+                    Hint("Runs on this Mac. Long selections may exceed its context window.")
                 }
             }
         }
@@ -100,28 +100,26 @@ struct BehaviorPage: View {
 
     var body: some View {
         Form {
-            Picker("Read the selection with:", selection: settings.defaultReadMethod) {
+            Picker("Read selection with:", selection: settings.defaultReadMethod) {
                 Text("Accessibility, then ⌘C").tag(ReadMethod.auto)
                 Text("Always ⌘C").tag(ReadMethod.copy)
             }
             .fixedSize()
-            Picker("Replace the selection with:", selection: settings.defaultWriteMethod) {
+            Picker("Replace selection with:", selection: settings.defaultWriteMethod) {
                 Text("Paste (⌘V, undoable)").tag(WriteMethod.paste)
                 Text("Accessibility write").tag(WriteMethod.axWrite)
             }
             .fixedSize()
             GroupDivider()
             milliseconds("Copy timeout:", settings.copyTimeoutMs)
-            milliseconds("Restore clipboard after paste:", settings.pasteRestoreDelayMs)
+            milliseconds("Restore clipboard after:", settings.pasteRestoreDelayMs)
             milliseconds("Wait for modifier keys:", settings.modifierReleaseTimeoutMs)
             GroupDivider()
             LabeledContent("Results:") {
                 VStack(alignment: .leading) {
-                    Toggle("Also save images to ~/Downloads/QuickTransform", isOn: settings.saveImagesToDownloads)
+                    Toggle("Save images to ~/Downloads/QuickTransform", isOn: settings.saveImagesToDownloads)
                     Toggle("Keep full text in the run log", isOn: Binding(
                         get: { model.local.keepFullTextInLog }, set: { model.local.keepFullTextInLog = $0 }))
-                    Hint("For debugging. This one applies only to this Mac.")
-                        .padding(.leading, 20)
                 }
             }
         }
@@ -174,7 +172,7 @@ struct AppsPage: View {
                 Spacer()
                 Toggle("Show built-in overrides", isOn: $showBuiltIn).toggleStyle(.checkbox)
             }
-            Hint("Clipboard-only apps never get a paste: results go to the clipboard. Terminals are clipboard-only by default, because pasting can run commands.")
+            Hint("Results for clipboard-only apps are never pasted. Terminals default to clipboard-only mode because pasting can execute commands.")
         }
     }
 
@@ -210,7 +208,7 @@ private struct OverrideRow: View {
                         Image(systemName: AppSettings.builtInOverrides[bundleID] == nil ? "trash" : "arrow.uturn.backward")
                     }
                     .buttonStyle(.borderless)
-                    .help(AppSettings.builtInOverrides[bundleID] == nil ? "Remove" : "Restore the built-in default")
+                    .help(AppSettings.builtInOverrides[bundleID] == nil ? "Remove" : "Restore default")
                     .accessibilityLabel(AppSettings.builtInOverrides[bundleID] == nil ? "Remove override for \(appName)" : "Restore default for \(appName)")
                 }
             }
@@ -220,7 +218,7 @@ private struct OverrideRow: View {
                 Picker("Write", selection: $override.writeMethod) {
                     Text("Default").tag(WriteMethod?.none)
                     Text("Paste").tag(WriteMethod?.some(.paste))
-                    Text("AX write").tag(WriteMethod?.some(.axWrite))
+                    Text("Accessibility write").tag(WriteMethod?.some(.axWrite))
                 }
                 .fixedSize()
             }
@@ -248,25 +246,25 @@ struct GeneralPage: View {
                     }
             }
             GroupDivider()
-            LabeledContent("Show feedback:") {
+            LabeledContent("Feedback position:") {
                 PillPositionPicker(selection: Binding(
                     get: { model.store.fileSettings.pillPosition },
                     set: { position in model.store.update { $0.settings.pillPosition = position } }))
             }
             GroupDivider()
             PermissionRow(title: "Accessibility", granted: model.accessibilityGranted,
-                          detail: "Reads and replaces the selection, and posts ⌘C/⌘V.") {
+                          detail: "Reads and replaces selected text using ⌘C/⌘V.") {
                 Permissions.requestAccessibility()
                 Permissions.openAccessibilitySettings()
             }
             .padding(.bottom, 8)
             PermissionRow(title: "Input Monitoring", granted: Permissions.canListenToEvents,
-                          detail: "May be needed for the chooser's keyboard handling.") {
+                          detail: "May be needed for chooser keyboard navigation.") {
                 Permissions.requestListenAccess()
                 Permissions.openInputMonitoringSettings()
             }
             GroupDivider()
-            LabeledContent("Configuration file:") {
+            LabeledContent("Config file:") {
                 VStack(alignment: .leading) {
                     Text((model.store.file.url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath)
                         .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -278,7 +276,7 @@ struct GeneralPage: View {
                     if let err = model.store.loadError {
                         Label(err, systemImage: "xmark.octagon.fill").foregroundStyle(.red)
                     }
-                    Hint("To share it, for example in dotfiles, move it to ~/.config/quick-transform/config.json (a symlink works) and relaunch. API keys and this Mac's state are never stored in it.")
+                    Hint("To sync via dotfiles, move or symlink this file to ~/.config/quick-transform/config.json, then relaunch. API keys and local state aren’t stored in this file.")
                 }
             }
         }

@@ -7,13 +7,12 @@ All the text in the app, by where it appears. `{…}` is filled in by the app. A
 | Label | What it does |
 |---|---|
 | Grant Accessibility Access… | Opens the welcome window at its Accessibility page. Only without that permission |
-| Cancel Current Run | Stops the command that is running. Only during a run |
+| Cancel Run | Stops the command that is running. Only during a run |
 | Show Commands | Opens the small floating list of commands |
 | Edit Commands… | Opens the window to create and change commands |
 | Settings… | Opens Settings |
 | Copy Last Result | Copies the result of the latest run again |
 | Recent Runs… | Opens the run log |
-| Pause Shortcuts | Turns all shortcuts off until it is unchecked |
 | Debug | Only when the menu is opened with ⌥ held |
 | Quit Quick Transform | — |
 
@@ -21,16 +20,17 @@ All the text in the app, by where it appears. `{…}` is filled in by the app. A
 
 | Label | What it does |
 |---|---|
-| Read method | Forces how the selection is read, on this Mac only |
-| Read method: From config.json | Uses the setting |
-| Read method: AX, then ⌘C | Asks Accessibility first, then copies |
-| Read method: Always ⌘C | Always copies |
-| Write method | Forces how the result is written, on this Mac only |
-| Write method: From config.json | Uses the setting |
-| Write method: Paste (⌘V) | Pastes |
-| Write method: AX write | Writes through Accessibility |
-| Fake provider (2 s, uppercase) | Answers with the prompt in uppercase instead of asking a model |
-| Force provider error | Makes every model request fail |
+| Pause Shortcuts | Turns all shortcuts off until it is unchecked |
+| Read Method | Forces how the selection is read, on this Mac only |
+| Read Method: From config.json | Uses the setting |
+| Read Method: AX, then ⌘C | Asks Accessibility first, then copies |
+| Read Method: Always ⌘C | Always copies |
+| Write Method | Forces how the result is written, on this Mac only |
+| Write Method: From config.json | Uses the setting |
+| Write Method: Paste (⌘V) | Pastes |
+| Write Method: AX write | Writes through Accessibility |
+| Fake Provider (2s, Uppercase) | Answers with the prompt in uppercase instead of asking a model |
+| Force Provider Error | Makes every model request fail |
 | Show Welcome Window… | Opens the welcome window again |
 
 ## Welcome window
@@ -46,31 +46,31 @@ Window title: **Welcome to Quick Transform** (hidden, but read by VoiceOver)
 
 ### Page 1: Welcome to Quick Transform
 
-- Select text in any app, press a shortcut, and get it back transformed.
+- Select text in any app, press a shortcut, and transform it on the fly.
 - Button: **Get Started**
 
 ### Page 2: Allow Accessibility
 
-- Quick Transform reads the selected text, and pastes the result back, through macOS Accessibility. Nothing is monitored outside a run.
+- Quick Transform uses macOS Accessibility to read selected text and paste the results. Nothing is monitored outside a run.
 
 | Label | What it does |
 |---|---|
 | Open System Settings | Asks for the permission and opens its page |
 | Waiting for access… | Shows until the permission is on |
-| Access allowed | Shows when it is on |
+| Access granted | Shows when it is on |
 | Not Now | Next page, without the permission |
 | Continue | Next page, with the permission |
 
-### Page 3: Add an OpenRouter key
+### Page 3: Add an OpenRouter Key
 
-- Optional. The starter commands run on device with Apple Intelligence. Add a key to use OpenRouter models; text sent there leaves this Mac.
+- Optional. Starter commands run on-device with Apple Intelligence. Add a key for OpenRouter models.
 
 | Label | What it does |
 |---|---|
 | sk-or-… | Placeholder of the key field |
-| Kept in your Keychain. You can add it later in Settings. | Note under the field |
+| Stored in Keychain. You can also add one later in Settings. | Note under the field |
 | Key saved | Shows instead of the field when there is a key |
-| The key couldn't be saved in the Keychain. | Error |
+| Couldn’t save the key to Keychain. | Error |
 | Not Now | Next page, without a key |
 | Save and Continue | Saves the typed key |
 | Continue | Next page, when there is a key |
@@ -79,18 +79,18 @@ Window title: **Welcome to Quick Transform** (hidden, but read by VoiceOver)
 
 - With this text selected, press {shortcut}
 - (✦ is ⌃⌥⇧⌘)
-- Then pick a command by its number, or with ↑ ↓ and Return. *(several commands)*
+- Press a number or use ↑, ↓, and Return to select a command. *(several commands)*
 - It runs “{command}”. *(one command)*
-- Give a command a shortcut in Edit Commands, then select text and press it. *(no shortcuts)*
+- Assign a shortcut in Edit Commands, then select text and press it. *(no shortcuts)*
 - Practice text: Their going to send the notes tommorow, and we was hoping you could review them. *(the mistakes are on purpose)*
 
 | Label | What it does |
 |---|---|
-| Show Commands in the menu bar lists them all. | Status before the first run |
+| Use Show Commands in the menu bar to see all commands. | Status before the first run |
 | Replaced. It works the same way in other apps. | Status after a run |
-| The result is on the clipboard. | Status after a run that copies |
-| This needs Accessibility access. Go back to allow it. | Status without the permission |
-| Shortcuts are paused. Resume them from the menu bar. | Status while paused |
+| Copied to clipboard. | Status after a run that copies |
+| Requires Accessibility access. Go back to grant it. | Status without the permission |
+| Shortcuts are paused. Hold ⌥, open the menu bar icon, and turn off Debug → Pause Shortcuts. | Status while paused |
 | Reset Text | Puts the practice text back |
 | Open Settings | Opens Settings at Providers |
 | Done | Closes the window for good |
@@ -114,8 +114,8 @@ Window title: **Edit Commands** (hidden, but read by VoiceOver)
 | Label | What it does |
 |---|---|
 | Search | Filters the list |
-| Add a command | Tooltip of the + button |
-| New command | Name a new command starts with |
+| Add command | Tooltip of the + button |
+| New Command | Name a new command starts with |
 | No shortcut | Heading of the commands without one |
 | No matching commands | The search found nothing |
 | Duplicate | Right-click menu. The copy is called “{name} copy” |
@@ -126,7 +126,7 @@ Window title: **Edit Commands** (hidden, but read by VoiceOver)
 ### Nothing selected
 
 - **Select a command**
-- Commands that share a shortcut appear in a numbered chooser. Drag a command to change its number, or into another group to change its shortcut.
+- Commands that share a shortcut appear in a numbered chooser. Drag to reorder or move between shortcut groups.
 
 ### Top of the editor
 
@@ -135,19 +135,19 @@ Window title: **Edit Commands** (hidden, but read by VoiceOver)
 | Command name | Placeholder of an empty name |
 | Untitled | Stands for an empty name in the lists |
 | Click to rename | Tooltip of the name |
-| Turn off this command | Tooltip of the switch |
-| Turn on this command | Tooltip of the switch |
+| Disable command | Tooltip of the switch |
+| Enable command | Tooltip of the switch |
 | Shortcut | — |
 | None | No shortcut. Click it to record one |
-| Type a shortcut… | While recording |
+| Press shortcut… | While recording |
 | then | Between the shortcut and the number to press |
-| Click to change the shortcut | Tooltip |
-| Remove the shortcut | Tooltip of ✕ |
+| Change shortcut | Tooltip |
+| Remove shortcut | Tooltip of ✕ |
 | In use by another app | Warning: macOS didn't give the shortcut to this app |
-| The command needs a name. | Warning |
-| “{command}” still uses the old name, “{name}”. | Warning after renaming, when a script runs the command by its name |
-| “{commands}” still use the old name, “{name}”. | The same, for several scripts |
-| This script needs your approval to run on this Mac. | Warning for a script that came from outside the app |
+| Enter a command name. | Warning |
+| “{command}” still references “{name}”. | Warning after renaming, when a script runs the command by its name |
+| “{commands}” still reference “{name}”. | The same, for several scripts |
+| This script requires approval to run. | Warning for a script that came from outside the app |
 | Review… | Opens the Review Script window |
 
 ### Transformation tab
@@ -156,32 +156,32 @@ Window title: **Edit Commands** (hidden, but read by VoiceOver)
 |---|---|
 | Transform with | What does the work |
 | AI model | Heading in that menu |
-| Apple, on device | Apple's model, on this Mac |
+| Apple Intelligence (On-Device) | Apple's model, on this Mac |
 | OpenRouter | A model on OpenRouter |
 | Code | Heading in that menu |
 | JavaScript | A script |
 | Model | OpenRouter only |
 | vendor/model | Placeholder of the model field |
-| Choose a model. | Tooltip of the warning sign beside the field |
+| Choose a model | Tooltip of the warning sign beside the field |
 | Browse… | Opens the model list |
 | Reasoning effort | How long the model thinks before it answers. OpenRouter only |
 | Model default | Leaves the effort to the model |
-| None, Minimal, Low, Medium, High, Xhigh, Max | The levels |
+| None, Minimal, Low, Medium, High, Extra High, Max | The levels |
 | Text is sent to OpenRouter. | Note under the prompt |
 | Text stays on this Mac. | Note under the prompt |
-| The selected text is added at the end. | Note when the prompt has no `{{selection}}` |
-| Insert Placeholder… | Menu that adds a placeholder to the prompt |
+| Selected text is appended automatically. | Note when the prompt has no `{{selection}}` |
+| Insert Placeholder | Menu that adds a placeholder to the prompt |
 | Can use: {names} | Under a script: what it can use |
 
 Warnings:
 
-- Add an OpenRouter API key in Settings → Providers.
-- The on-device model returns text only. Choose an OpenRouter image model.
+- Add an OpenRouter key in Settings → Providers.
+- The on-device model supports text only.
 - Unknown placeholder {{name}}.
-- The script uses something that is off. Turn on “{switch}” in Behavior.
-- The script runs “{name}”, but no command has that name.
-- This Mac can't run Apple Intelligence
-- Turn on Apple Intelligence in System Settings
+- Requires “{switch}”. Enable it in Behavior.
+- No command named “{name}”.
+- Apple Intelligence isn’t supported on this Mac.
+- Enable Apple Intelligence in System Settings.
 - The on-device model is still downloading
 - The on-device model is unavailable
 
@@ -209,7 +209,7 @@ Warnings:
 | Loading the model list… | Status while the first list loads |
 | No model list yet | Status without a list |
 | Press ↻ to load the model list. | Empty list |
-| No matching models. | The search found nothing |
+| No matching models | The search found nothing |
 
 ### Behavior tab
 
@@ -218,67 +218,67 @@ Warnings:
 | Result | What the model returns. Prompts only |
 | Text | — |
 | Image | — |
-| Send it to | Where the result of a prompt goes |
+| Send result to | Where the result of a prompt goes |
 | Send text to | The same, for a script |
-| Anything else goes to the clipboard. | Note for scripts, about images and other formats |
+| Other formats go to the clipboard. | Note for scripts, about images and other formats |
 | Replace selection | Pastes over the selected text |
 | Copy to clipboard | Only copies |
-| Clipboard, always for images | Shows instead of the menu for images |
+| Clipboard (always for images) | Shows instead of the menu for images |
 | When nothing is selected | — |
-| Show an error | Doesn't run |
-| Use the clipboard | Runs on what is on the clipboard |
-| Select all, then run | Presses ⌘A first |
-| Insert the result | Runs without any text and inserts the result at the cursor |
-| Stop after | Time limit |
+| Show error | Doesn't run |
+| Use clipboard | Runs on what is on the clipboard |
+| Select all and run | Presses ⌘A first |
+| Insert at cursor | Runs without any text and inserts the result at the cursor |
+| Timeout | Time limit |
 | {number} seconds | — |
 | Timeout must be between 1 and 600 seconds. | Warning |
 
-**Clean up the answer** (prompts that return text)
+**Clean up output** (prompts that return text)
 
 | Label | What it does |
 |---|---|
 | Trim whitespace | Removes spaces and line breaks around the answer |
-| Match the selection’s last line break | Ends with a line break only if the selected text did |
+| Preserve trailing line break | Ends with a line break only if the selected text did |
 
-**The script can use** (scripts)
+**Script permissions** (scripts)
 
 | Label | What it does |
 |---|---|
 | App and window title | Gives the script the app's name and its window title |
 | Page URL | Gives it the address of the web page |
 | Clipboard | Gives it the text on the clipboard |
-| Text around the selection | Gives it the text before and after |
-| Ask AI models | Lets it ask for text or images |
+| Surrounding text | Gives it the text before and after |
+| Use AI models | Lets it ask for text or images |
 | Run other commands | Lets it run commands by name |
-| Fetch from the network | Lets it open https addresses |
-| Only these hosts | Limits the network to some hosts |
+| Network access | Lets it open https addresses |
+| Allowed hosts | Limits the network to some hosts |
 | Any host | Placeholder of that field |
-| Host names, separated by commas | Tooltip of that field |
+| Comma-separated host names | Tooltip of that field |
 | Run shell commands | Lets it run anything in the shell |
-| The selection and the date are always available. | Note |
-| “{host}” isn't a host name. Write it like api.example.com. | Warning |
+| Selection and date are always available. | Note |
+| “{host}” isn’t a valid host name (e.g., api.example.com). | Warning |
 
 ## Review Script
 
 Window title: **Review Script**
 
 - **Allow “{command}” to run on this Mac?**
-- This script didn't come from this app on this Mac. Read it before you allow it. *(new script)*
-- This script changed outside the app since you allowed it. Read it before you allow it again. *(changed script)*
-- It only gets the text to work on and the date. *(no switches on)*
-- It can use: *(followed by the names of the switches)*
-- (any host) *(after “Fetch from the network”)*
-- When nothing is selected, it doesn't run.
-- When nothing is selected, it gets what is on the clipboard.
-- When nothing is selected, it gets all the text.
-- When nothing is selected, it runs without any text.
-- It has invisible characters or unusual line breaks, which can make code look like something else.
+- This script was created outside Quick Transform. Review it before allowing. *(new script)*
+- This script was modified outside Quick Transform since you approved it. Review the changes before allowing. *(changed script)*
+- Accesses only the selected text and date. *(no switches on)*
+- Can access: *(followed by the names of the switches)*
+- (any host) *(after “Network access”)*
+- If nothing is selected: doesn’t run.
+- If nothing is selected: uses clipboard.
+- If nothing is selected: selects all text.
+- If nothing is selected: runs without input.
+- Contains hidden characters or unusual line breaks that can disguise code.
 
 | Label | What it does |
 |---|---|
 | New | Marks what changed since the last approval |
 | Don't Allow | Closes the window. The script stays blocked |
-| Allow on This Mac | Approves this exact script |
+| Allow | Approves this exact script |
 
 ## Chooser
 
@@ -302,28 +302,26 @@ It shows only the names and numbers of the commands.
 
 Notices:
 
-- Result copied to clipboard.
-- No target. Result copied to clipboard.
-- Not editable. Result copied to clipboard.
-- Focus changed. Result copied to clipboard.
-- Can't replace dropped text here. Result copied to clipboard.
+- Copied to clipboard.
+- No target app. Copied to clipboard.
+- Not editable. Copied to clipboard.
+- Focus changed. Copied to clipboard.
+- Can’t replace dropped text. Copied to clipboard.
 - config.json: {problem}, which is one of:
-  - config.json is version {number}, but this app reads up to version {number}. Update Quick Transform.
-  - config.json could not be read: {detail}
+  - Couldn’t read config.json: {detail}
   - The top level must be an object.
-  - No migration from version {number}.
-  - missing "{field}" at {place}
-  - Unknown modifier "{name}". Use control, option, shift or command.
-- Could not save config.json: {problem}
+  - Missing “{field}” at {place}.
+  - Unknown modifier “{name}”. Use control, option, shift, or command.
+- Couldn’t save config.json: {problem}
 - Launch at login: {problem}
 
 Errors before the command runs:
 
 - No text selected
-- No text selected, and the clipboard has no text
-- Password fields are not supported
-- No app is focused
-- The chooser needs Accessibility and Input Monitoring access. Check Settings → General.
+- No text selected or on clipboard
+- Password fields aren’t supported
+- No active app
+- Chooser requires Accessibility and Input Monitoring. Check Settings → General.
 
 Errors from a model:
 
@@ -336,7 +334,7 @@ Errors from a model:
 - Timed out after {number} s
 - Selection too long for the on-device model. Use an OpenRouter model.
 - The on-device model returns text only
-- The model used its whole token budget before answering. Raise max tokens or lower the effort.
+- Model ran out of tokens before answering. Increase max tokens or lower reasoning effort.
 - The model is down or returned an invalid response
 - No provider is available for this model
 - Image download failed
@@ -347,10 +345,10 @@ Errors from a script:
 
 - “{command}” needs your approval to run
 - This script needs “{switch}”. Turn it on in Behavior.
-- The script needs “export default” with a function.
-- The script waits for something that never happens.
+- Script must export a default function.
+- Script waited on an operation that never finished.
 - The script used too much memory.
-- The script threw something that can't be shown.
+- Script threw an unprintable error.
 - {message} (line {number}) *(added when the line is known)*
 - The script returned nothing. {help}
 - The script returned an empty list. {help}
@@ -364,7 +362,7 @@ Errors from a script:
 - The image has more than {number} million pixels.
 - A script can only pass text, numbers, bytes, lists and objects.
 - A script can't pass a function here.
-- An object is nested too deeply, or contains itself.
+- Object is nested too deeply or has a circular reference.
 - There is no tool called “{name}”.
 - tools.{tool} needs an object with options, not {kind}.
 - tools.{tool} doesn't have an option “{name}”.
@@ -378,17 +376,17 @@ Errors from a script:
 - There is no command called “{name}”.
 - There are {number} commands called “{name}”. Give them different names.
 - “{name}” is turned off.
-- “{name}” is already running, so it can't run again inside itself.
+- “{name}” is already running and can’t run recursively.
 - tools.fetch needs an address.
 - tools.fetch needs a full address, like https://example.com.
 - tools.fetch only opens https addresses.
-- tools.fetch can't send a “body” with {method}. Set “method”, for example to POST.
+- tools.fetch can’t send a body with {method}. Use a method like POST.
 - This script can't reach {host}. Add it to the hosts in Behavior.
-- The answer is larger than {number} MB.
-- The server's answer can't be read.
+- Response exceeds {number} MB.
+- Couldn’t read server response.
 - tools.shell needs a command.
-- tools.shell can't run a command with a zero character. Pass text with “stdin”.
-- The shell command failed with status {number}. The log has what it printed.
+- tools.shell commands can’t contain null bytes. Pass text via “stdin”.
+- Shell command failed (exit {number}). Check Run Log for output.
 - The shell command printed more than {number} MB.
 - The shell didn't start: {problem}
 
@@ -402,22 +400,22 @@ The window title is the name of the tab.
 |---|---|
 | Startup: | — |
 | Launch at login | — |
-| Show feedback: | Where the pill appears |
+| Feedback position: | Where the pill appears |
 | Top center | — |
 | Near the text | — |
 | Bottom center | — |
 | Accessibility: | State of the permission |
-| Reads and replaces the selection, and posts ⌘C/⌘V. | Note |
+| Reads and replaces selected text using ⌘C/⌘V. | Note |
 | Input Monitoring: | State of the permission |
-| May be needed for the chooser's keyboard handling. | Note |
+| May be needed for chooser keyboard navigation. | Note |
 | Granted | — |
 | Not granted | — |
 | Open System Settings | Asks for the permission and opens its page |
-| Configuration file: | Where the file is |
+| Config file: | Where the file is |
 | Reveal in Finder | — |
 | Open in Editor | Opens the file |
 | Reload | Reads the file again |
-| To share it, for example in dotfiles, move it to ~/.config/quick-transform/config.json (a symlink works) and relaunch. API keys and this Mac's state are never stored in it. | Note |
+| To sync via dotfiles, move or symlink this file to ~/.config/quick-transform/config.json, then relaunch. API keys and local state aren’t stored in this file. | Note |
 
 ### Providers
 
@@ -426,35 +424,34 @@ The window title is the name of the tab.
 | OpenRouter key: | — |
 | sk-or-… | Placeholder of the key field |
 | Save to Keychain | Saves the key and checks it |
-| Saved in the Keychain | Shows instead of the field when there is a key |
+| Saved in Keychain | Shows instead of the field when there is a key |
 | Verify Key | Checks the key with OpenRouter |
 | Remove Key | Deletes it from the Keychain |
-| Text sent to OpenRouter leaves this Mac. The key is read from the Keychain only when a request is made. | Note |
+| Text is sent to OpenRouter. The key is read from Keychain only during requests. | Note |
 | Key name: | After verifying |
 | Credit remaining: | After verifying |
 | Usage: | After verifying, for a key without a limit |
 | Apple Intelligence: | — |
 | Available | Or one of the reasons listed under the Transformation tab |
-| Runs on this Mac. The context window is small, so long selections need an OpenRouter model. | Note |
+| Runs on this Mac. Long selections may exceed its context window. | Note |
 
 ### Behavior
 
 | Label | What it does |
 |---|---|
-| Read the selection with: | — |
+| Read selection with: | — |
 | Accessibility, then ⌘C | Asks Accessibility first, and copies if that gives nothing |
 | Always ⌘C | Always copies |
-| Replace the selection with: | — |
+| Replace selection with: | — |
 | Paste (⌘V, undoable) | Pastes |
 | Accessibility write | Writes the text through Accessibility, and pastes if that fails |
 | Copy timeout: | Longest wait for the app to copy, after ⌘C |
-| Restore clipboard after paste: | How long after pasting your clipboard comes back |
+| Restore clipboard after: | How long after pasting your clipboard comes back |
 | Wait for modifier keys: | Longest wait for you to let go of ⌃⌥⇧⌘ before the app presses ⌘C or ⌘V |
 | {number} ms | — |
 | Results: | — |
-| Also save images to ~/Downloads/QuickTransform | — |
+| Save images to ~/Downloads/QuickTransform | — |
 | Keep full text in the run log | Saves the selected text and the result too |
-| For debugging. This one applies only to this Mac. | Note |
 
 ### Apps
 
@@ -469,13 +466,13 @@ The window title is the name of the tab.
 | Write | How the result is written in that app |
 | Default | Uses the Behavior setting |
 | Paste | — |
-| AX write | Writes through Accessibility |
+| Accessibility write | Writes through Accessibility |
 | Remove | Tooltip of the trash button |
-| Restore the built-in default | Tooltip, for a built-in override that was changed |
+| Restore default | Tooltip, for a built-in override that was changed |
 | Add App… | Chooses an app |
 | Add | Button in the file dialog |
 | Show built-in overrides | Also lists the terminals that come with the app |
-| Clipboard-only apps never get a paste: results go to the clipboard. Terminals are clipboard-only by default, because pasting can run commands. | Note |
+| Results for clipboard-only apps are never pasted. Terminals default to clipboard-only mode because pasting can execute commands. | Note |
 
 ## Run Log
 

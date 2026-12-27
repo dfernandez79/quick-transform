@@ -73,10 +73,9 @@ struct SharingTests {
         #expect(decoded.settings.isBuiltIn("com.googlecode.iterm2"))
     }
 
-    @Test func oldFilesWithBuiltInsAndLocalStateGetCleanedUp() throws {
-        // What the first version wrote: built-ins inline, plus machine state.
+    @Test func builtInsAndLocalStateInTheFileGetCleanedUp() throws {
         let old = """
-        { "version": 1, "commands": [],
+        { "commands": [],
           "settings": { "shortcutsPaused": true, "keepFullTextInLog": true,
                         "appOverrides": { "com.apple.Terminal": { "clipboardOnly": true, "preferCopy": false } } } }
         """

@@ -51,15 +51,15 @@ final class OutputService {
             }
             guard let target else {
                 Pasteboard.write(text)
-                return DeliveryResult(outcome: .copiedFallback, method: .clipboard, notice: "No target. Result copied to clipboard.")
+                return DeliveryResult(outcome: .copiedFallback, method: .clipboard, notice: "No target app. Copied to clipboard.")
             }
             if settings.isClipboardOnly(target.bundleID) || !target.isEditable {
                 Pasteboard.write(text)
-                return DeliveryResult(outcome: .copiedFallback, method: .clipboard, notice: "Not editable. Result copied to clipboard.")
+                return DeliveryResult(outcome: .copiedFallback, method: .clipboard, notice: "Not editable. Copied to clipboard.")
             }
             guard target.isStillCurrent() else {
                 Pasteboard.write(text)
-                return DeliveryResult(outcome: .copiedFallback, method: .clipboard, notice: "Focus changed. Result copied to clipboard.")
+                return DeliveryResult(outcome: .copiedFallback, method: .clipboard, notice: "Focus changed. Copied to clipboard.")
             }
             switch settings.writeMethod(for: target.bundleID) {
             case .axWrite:

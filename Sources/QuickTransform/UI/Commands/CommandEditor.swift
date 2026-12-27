@@ -33,7 +33,7 @@ struct CommandEditor: View {
                         .toggleStyle(.switch)
                         .controlSize(.small)
                         .labelsHidden() // VoiceOver still reads it
-                        .help(command.wrappedValue.enabled ? "Turn off this command" : "Turn on this command")
+                        .help(command.wrappedValue.enabled ? "Disable command" : "Enable command")
                 }
                 IssueList(issues: issues.filter { $0 == .emptyName })
                 if let renamed { Label(renamed, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
@@ -70,7 +70,7 @@ struct CommandEditor: View {
             command.action.script.map { ScriptSyntax.commandNames($0.script).contains(nameBefore) } ?? false
         }
         guard !scripts.isEmpty else { return nil }
-        return "\(scripts.map { "“\($0.displayName)”" }.formatted()) still \(scripts.count == 1 ? "uses" : "use") the old name, “\(nameBefore)”."
+        return "\(scripts.map { "“\($0.displayName)”" }.formatted()) still \(scripts.count == 1 ? "references" : "reference") “\(nameBefore)”."
     }
 
     private var needsApproval: Bool {
@@ -79,7 +79,7 @@ struct CommandEditor: View {
 
     private var approvalRow: some View {
         HStack(spacing: 8) {
-            Label("This script needs your approval to run on this Mac.", systemImage: "hand.raised.fill").foregroundStyle(.orange)
+            Label("This script requires approval to run.", systemImage: "hand.raised.fill").foregroundStyle(.orange)
             Spacer()
             Button("Review…") { model.windows.showReview(commandID) }
         }
@@ -267,7 +267,7 @@ private struct TransformationTab: View {
                 row("Transform with") {
                     Picker("Transform with", selection: engine) {
                         Section("AI model") {
-                            Text("Apple, on device").tag(Engine.model(.appleOnDevice))
+                            Text("Apple Intelligence (On-Device)").tag(Engine.model(.appleOnDevice))
                             Text("OpenRouter").tag(Engine.model(.openRouter))
                         }
                         Section("Code") {
@@ -342,7 +342,7 @@ private struct TransformationTab: View {
         row("Reasoning effort") {
             Picker("Reasoning effort", selection: prompt.effort) {
                 Text("Model default").tag(ReasoningEffort?.none)
-                ForEach(ReasoningEffort.allCases, id: \.self) { Text($0.rawValue.capitalized).tag(ReasoningEffort?.some($0)) }
+                ForEach(ReasoningEffort.allCases, id: \.self) { Text($0.label).tag(ReasoningEffort?.some($0)) }
             }
             .labelsHidden()
             .fixedSize()
@@ -358,12 +358,12 @@ private struct TransformationTab: View {
                     Label("Text stays on this Mac.", systemImage: "lock.laptopcomputer")
                 }
                 if !TemplateRenderer.placeholders(in: prompt.prompt).contains(.selection) {
-                    Text("The selected text is added at the end.")
+                    Text("Selected text is appended automatically.")
                 }
             }
             .foregroundStyle(.secondary)
             Spacer()
-            Menu("Insert Placeholder…") {
+            Menu("Insert Placeholder") {
                 ForEach(Placeholder.allCases, id: \.self) { p in
                     Button("\(p.label)  \(p.token)") { inserter.insert(p.token) }
                 }
@@ -397,23 +397,23 @@ private struct BehaviorTab: View {
                     }
                 }
                 if prompt?.wrappedValue.resultKind == .image {
-                    LabeledContent("Send it to", value: "Clipboard, always for images")
+                    LabeledContent("Send result to", value: "Clipboard (always for images)")
                 } else {
                     Picker(selection: $command.output) {
                         Text("Replace selection").tag(OutputMode.replace)
                         Text("Copy to clipboard").tag(OutputMode.clipboard)
                     } label: {
-                        Text(prompt == nil ? "Send text to" : "Send it to")
-                        if prompt == nil { Text("Anything else goes to the clipboard.") }
+                        Text(prompt == nil ? "Send text to" : "Send result to")
+                        if prompt == nil { Text("Other formats go to the clipboard.") }
                     }
                 }
                 Picker("When nothing is selected", selection: $command.emptySelection) {
                     ForEach(EmptySelectionPolicy.allCases, id: \.self) { Text($0.label).tag($0) }
                 }
-                LabeledContent("Stop after") {
+                LabeledContent("Timeout") {
                     HStack {
                         Text("\(Int(command.timeoutSeconds)) seconds")
-                        Stepper("Stop after", value: Binding(
+                        Stepper("Timeout", value: Binding(
                             get: { Int(command.timeoutSeconds) },
                             set: { command.timeout = .seconds($0) }), in: 1...600, step: 5)
                             .labelsHidden()
@@ -422,9 +422,9 @@ private struct BehaviorTab: View {
                 IssueList(issues: issues)
             }
             if let prompt, prompt.wrappedValue.resultKind == .text {
-                Section("Clean up the answer") {
+                Section("Clean up output") {
                     Toggle("Trim whitespace", isOn: prompt.postProcess.trim)
-                    Toggle("Match the selection’s last line break", isOn: prompt.postProcess.matchTrailingNewline)
+                    Toggle("Preserve trailing line break", isOn: prompt.postProcess.matchTrailingNewline)
                 }
             }
             if let script { ScriptPermissions(script: script) }
@@ -477,7 +477,7 @@ struct ModelPicker: View {
             .scrollContentBackground(.hidden) // only the popover's own glass
             .overlay {
                 if models.isEmpty, !model.catalog.isLoading {
-                    Text(model.catalog.catalog == nil ? "Press ↻ to load the model list." : "No matching models.")
+                    Text(model.catalog.catalog == nil ? "Press ↻ to load the model list." : "No matching models")
                         .foregroundStyle(.secondary)
                 }
             }

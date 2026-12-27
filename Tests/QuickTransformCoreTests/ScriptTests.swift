@@ -32,7 +32,7 @@ struct ScriptEngineTests {
         ]))
         // Only the part of the buffer that the view shows.
         #expect(try await run("export default () => new Uint8Array([1, 2, 3, 4]).subarray(1, 3)") == .bytes(Data([2, 3])))
-        #expect(await failure("export default () => { const a = {}; a.a = a; return a }")?.message.contains("contains itself") == true)
+        #expect(await failure("export default () => { const a = {}; a.a = a; return a }")?.message.contains("circular reference") == true)
         #expect(await failure("export default () => ({ f() {} })")?.message == "A script can't pass a function here.")
     }
 
@@ -48,7 +48,7 @@ struct ScriptEngineTests {
 
     @Test func needsADefaultFunction() async throws {
         for script in ["", "export const a = 1", "export default 'text'"] {
-            #expect(await failure(script)?.message.contains("export default") == true)
+            #expect(await failure(script)?.message.contains("export a default function") == true)
         }
     }
 
@@ -126,7 +126,7 @@ struct ScriptEngineTests {
     }
 
     @Test func neverSettlingIsAnError() async {
-        #expect(await failure("export default () => new Promise(() => {})")?.message == "The script waits for something that never happens.")
+        #expect(await failure("export default () => new Promise(() => {})")?.message == "Script waited on an operation that never finished.")
     }
 
     @Test func toolsAreAsync() async throws {

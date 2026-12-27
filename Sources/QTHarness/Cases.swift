@@ -281,8 +281,8 @@ enum Cases {
     static func debugMenu() -> CaseResult {
         var r = CaseResult(target: "Menu bar", test: "Debug menu only with ⌥", status: .fail, detail: "")
         let quit = Driver.menuHas("Quit Quick Transform") // it did open
-        let without = Driver.menuHas("Debug")
-        let with = Driver.menuHas("Debug", holdingOption: true)
+        let without = Driver.menuHas("Debug") || Driver.menuHas("Pause Shortcuts")
+        let with = Driver.menuHas("Debug", holdingOption: true) && Driver.menuHas("Pause Shortcuts", holdingOption: true)
         let after = Driver.menuHas("Debug")
         let welcome = Driver.chooseMenuItem("Show Welcome Window…", holdingOption: true) && Driver.appWindow("Welcome to Quick Transform") != nil
         if welcome { Driver.cmd(.w); Driver.pause(ms: 500) }
@@ -295,8 +295,8 @@ enum Cases {
     static func modelErrorIsPrivate(fixtures: Fixtures, textEdit: Target) -> CaseResult {
         var r = CaseResult(target: "TextEdit", test: "a model's error message isn't logged", status: .setupFailed, detail: "")
         do { try HarnessConfig.install(read: .auto, write: .paste) } catch { r.detail = "config: \(error)"; return r }
-        guard Driver.chooseMenuItem("Force provider error", holdingOption: true) else { r.detail = "no menu item"; return r }
-        defer { _ = Driver.chooseMenuItem("Force provider error", holdingOption: true) }
+        guard Driver.chooseMenuItem("Force Provider Error", holdingOption: true) else { r.detail = "no menu item"; return r }
+        defer { _ = Driver.chooseMenuItem("Force Provider Error", holdingOption: true) }
         Driver.pause(ms: 500)
         if let why = textEdit.prepare(fixtures) { r.detail = why; return r }
         if case .failure(let why) = setUpText() { r.detail = why; return r }

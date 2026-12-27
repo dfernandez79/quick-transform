@@ -56,7 +56,7 @@ public enum Placeholder: String, CaseIterable, Sendable {
     /// `{{before}}` and `{{after}}` take a number of lines: `{{before:10}}`.
     public var takesLines: Bool { self == .before || self == .after }
 
-    /// What "Insert placeholder…" adds to the prompt.
+    /// What "Insert Placeholder" adds to the prompt.
     public var token: String {
         takesLines ? "{{\(rawValue):\(TemplateRenderer.defaultLines)}}" : "{{\(rawValue)}}"
     }

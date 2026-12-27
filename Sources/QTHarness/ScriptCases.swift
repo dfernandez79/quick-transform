@@ -160,7 +160,7 @@ struct ScriptCases {
                 Self.command("export default (i, t) => t.runCommand('Script', i.selection)", permissions: [.commands], name: "Nested", shortcut: nil),
             ]) { o in (o.unchanged && o.record?.errorMessage?.contains("already running") == true, text(o)) },
             test("a shell command that fails", [Self.command("export default (i, t) => t.shell('echo oops >&2; exit 3')", permissions: all)]) { o in
-                (o.unchanged && o.record?.errorMessage?.contains("status 3") == true, text(o))
+                (o.unchanged && o.record?.errorMessage?.contains("(exit 3)") == true, text(o))
             },
             test("the timeout ends shell processes", [Self.command("export default (i, t) => t.shell('sleep 301 | cat; true')", permissions: all, timeout: 2)],
                  during: { Driver.wait(2) { Self.running("sleep 301") } }) { o in
@@ -366,7 +366,7 @@ struct ScriptCases {
         guard let first = openReview() else { return r }
         guard Driver.perform(Driver.find(kAXButtonRole, "Don't Allow", in: first)) else { r.detail = "no Don't Allow button"; return r }
         guard let second = openReview() else { r.detail = "after Don't Allow: " + r.detail; return r }
-        guard Driver.perform(Driver.find(kAXButtonRole, "Allow on This Mac", in: second)) else { r.detail = "no Allow button"; return r }
+        guard Driver.perform(Driver.find(kAXButtonRole, "Allow", in: second)) else { r.detail = "no Allow button"; return r }
         Driver.pause(ms: 500)
         let last = runAgain()
         Cases.annotate(&r, last?.record)
@@ -446,7 +446,7 @@ struct ScriptCases {
 
     /// Not a test either: the model list, and the Settings pages.
     private static func showModels() {
-        try? install([Command(name: "New command", action: .prompt(PromptAction(provider: .openRouter, prompt: "{{selection}}")))])
+        try? install([Command(name: "New Command", action: .prompt(PromptAction(provider: .openRouter, prompt: "{{selection}}")))])
         guard Driver.chooseMenuItem("Edit Commands…"), let window = Driver.appWindow("Edit Commands") else { return }
         _ = Driver.openApp("Quick Transform")
         Driver.screenshot("models-1-editor")
@@ -462,7 +462,7 @@ struct ScriptCases {
         Driver.press(.escape)
         Driver.pause(ms: 500)
         guard Driver.chooseMenuItem("Settings…"), let settings = Driver.appWindow("General") else { return }
-        for page in ["Providers", "Apps"] {
+        for page in ["General", "Providers", "Behavior", "Apps"] {
             Driver.perform(Driver.find(kAXButtonRole, page, in: settings) ?? Driver.find(kAXRadioButtonRole, page, in: settings))
             Driver.screenshot("models-5-\(page)")
         }

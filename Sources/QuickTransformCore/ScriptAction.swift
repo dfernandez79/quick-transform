@@ -47,10 +47,10 @@ public enum Permission: String, Codable, Sendable, CaseIterable {
         case .app: "App and window title"
         case .url: "Page URL"
         case .clipboard: "Clipboard"
-        case .surroundingText: "Text around the selection"
-        case .models: "Ask AI models"
+        case .surroundingText: "Surrounding text"
+        case .models: "Use AI models"
         case .commands: "Run other commands"
-        case .network: "Fetch from the network"
+        case .network: "Network access"
         case .shell: "Run shell commands"
         }
     }

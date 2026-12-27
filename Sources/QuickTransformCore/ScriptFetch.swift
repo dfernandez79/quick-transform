@@ -102,7 +102,7 @@ public struct ScriptFetch: Sendable {
             let tooMuch = state.withLock { state in
                 state.body.append(data)
                 guard state.body.count > ScriptFetch.bodyLimit else { return false }
-                state.error = ScriptError("The answer is larger than \(ScriptFetch.bodyLimit >> 20) MB.")
+                state.error = ScriptError("Response exceeds \(ScriptFetch.bodyLimit >> 20) MB.")
                 return true
             }
             if tooMuch { dataTask.cancel() }
@@ -126,7 +126,7 @@ public struct ScriptFetch: Sendable {
                 done.continuation?.resume(returning: Response(status: response.statusCode, url: response.url?.absoluteString ?? "",
                                                               headers: headers, body: done.body))
             } else {
-                done.continuation?.resume(throwing: ScriptError("The server's answer can't be read."))
+                done.continuation?.resume(throwing: ScriptError("Couldn’t read server response."))
             }
         }
     }

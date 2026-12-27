@@ -65,7 +65,7 @@ public enum ProviderError: Error, Sendable, Equatable, LocalizedError {
         case .timedOut(let s): "Timed out after \(s) s"
         case .inputTooLong: "Selection too long for the on-device model. Use an OpenRouter model."
         case .modelError(let m): m
-        case .outOfTokens: "The model used its whole token budget before answering. Raise max tokens or lower the effort."
+        case .outOfTokens: "Model ran out of tokens before answering. Increase max tokens or lower reasoning effort."
         case .badResponse(let m): "Unexpected response: \(m)"
         case .network(let m): m
         case .http(let status, let m): m.isEmpty ? "HTTP \(status)" : m

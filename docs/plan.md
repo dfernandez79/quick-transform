@@ -57,14 +57,14 @@ Legend: `[ ]` todo · `(Core)` = `QuickTransformCore` package, unit tested · `(
 ## Phase 3: Command model and config (Core, TDD)
 
 - [ ] `Command`, `Action`, `PromptAction`, `ContextOptions`, `OutputMode`, `ResultKind`, `EmptySelectionPolicy`, `KeyCombo`, all `Codable` (design §7.1).
-- [ ] `ConfigStore`: JSON at `~/Library/Application Support/QuickTransform/config.json`, with a `version` field and migrations. Write atomically and watch the file for external edits.
+- [ ] `ConfigStore`: JSON at `~/Library/Application Support/QuickTransform/config.json`. Write atomically and watch the file for external edits.
 - [ ] Validation: an unknown placeholder, image + replace, or a missing key for an OpenRouter command each produce a typed validation error.
 - [ ] `TemplateRenderer`: `{{selection}}` (appended when absent), `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{before:10}}`, `{{after:10}}`, `{{date}}`.
 - [ ] `ContextCollector` (App): collects only the context each command enabled.
 - [ ] Seed the starter commands on first launch.
 - [ ] Run state machine (Core): idle → capturing → choosing → running → finishing, plus cancel and error.
 
-**Exit:** Unit tests cover rendering, validation, migration, and state transitions. The spike now runs a command loaded from the config.
+**Exit:** Unit tests cover rendering, validation, and state transitions. The spike now runs a command loaded from the config.
 
 ## Phase 4: Providers
 

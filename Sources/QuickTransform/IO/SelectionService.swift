@@ -10,9 +10,9 @@ enum CaptureError: Error, LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .noSelection: "No text selected"
-        case .secureField: "Password fields are not supported"
-        case .noTarget: "No app is focused"
-        case .clipboardEmpty: "No text selected, and the clipboard has no text"
+        case .secureField: "Password fields aren’t supported"
+        case .noTarget: "No active app"
+        case .clipboardEmpty: "No text selected or on clipboard"
         }
     }
 }

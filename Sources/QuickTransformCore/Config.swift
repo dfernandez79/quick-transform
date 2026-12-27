@@ -155,23 +155,18 @@ public struct AppSettings: Codable, Sendable, Equatable {
 // MARK: - Config file
 
 public struct Config: Codable, Sendable, Equatable {
-    public static let currentVersion = 2
-
-    public var version: Int
     public var commands: [Command]
     public var settings: AppSettings
 
-    public init(version: Int = Config.currentVersion, commands: [Command], settings: AppSettings = AppSettings()) {
-        self.version = version
+    public init(commands: [Command], settings: AppSettings = AppSettings()) {
         self.commands = commands
         self.settings = settings
     }
 
-    enum CodingKeys: String, CodingKey { case version, commands, settings }
+    enum CodingKeys: String, CodingKey { case commands, settings }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? Config.currentVersion
         commands = try c.decodeIfPresent([Command].self, forKey: .commands) ?? []
         // A command copied by hand has the id of the first. Edits and approvals need one each.
         var seen: Set<UUID> = []
@@ -260,40 +255,20 @@ public enum CommandGroups {
     }
 }
 
-// MARK: - Encoding, decoding, migration
+// MARK: - Encoding and decoding
 
 public enum ConfigError: Error, Equatable, LocalizedError {
-    case newerVersion(found: Int, supported: Int)
     case invalidJSON(String)
 
     public var errorDescription: String? {
         switch self {
-        case .newerVersion(let found, let supported):
-            "config.json is version \(found), but this app reads up to version \(supported). Update Quick Transform."
         case .invalidJSON(let message):
-            "config.json could not be read: \(message)"
+            "Couldn’t read config.json: \(message)"
         }
     }
 }
 
 public struct ConfigCodec: Sendable {
-    /// A migration upgrades a raw JSON object from `version` to `version + 1`.
-    public typealias Migration = @Sendable (inout [String: Any]) throws -> Void
-
-    public var currentVersion: Int
-    /// Keyed by the version it migrates *from*.
-    public var migrations: [Int: Migration]
-
-    public init(currentVersion: Int = Config.currentVersion, migrations: [Int: Migration] = ConfigCodec.builtInMigrations) {
-        self.currentVersion = currentVersion
-        self.migrations = migrations
-    }
-
-    /// v2 joined `instructions` and `template` into `prompt`. PromptAction reads
-    /// the old fields itself, so files without a `version` work too. The new
-    /// number stops an older app from reading v2 and ignoring the prompt.
-    public static let builtInMigrations: [Int: Migration] = [1: { _ in }]
-
     public static let standard = ConfigCodec()
 
     public func decode(_ data: Data) throws -> Config {
@@ -303,24 +278,11 @@ public struct ConfigCodec: Sendable {
         } catch {
             throw ConfigError.invalidJSON(error.localizedDescription)
         }
-        guard var dict = object as? [String: Any] else {
+        guard object is [String: Any] else {
             throw ConfigError.invalidJSON("The top level must be an object.")
         }
-        var version = (dict["version"] as? Int) ?? currentVersion
-        if version > currentVersion {
-            throw ConfigError.newerVersion(found: version, supported: currentVersion)
-        }
-        while version < currentVersion {
-            guard let migration = migrations[version] else {
-                throw ConfigError.invalidJSON("No migration from version \(version).")
-            }
-            try migration(&dict)
-            version += 1
-            dict["version"] = version
-        }
-        let migrated = try JSONSerialization.data(withJSONObject: dict)
         do {
-            return try JSONDecoder().decode(Config.self, from: migrated)
+            return try JSONDecoder().decode(Config.self, from: data)
         } catch let error as DecodingError {
             throw ConfigError.invalidJSON(Self.describe(error))
         }
@@ -339,7 +301,7 @@ public struct ConfigCodec: Sendable {
             ctx.codingPath.map { $0.intValue.map { "[\($0)]" } ?? ".\($0.stringValue)" }.joined()
         }
         switch error {
-        case .keyNotFound(let key, let ctx): return "missing \"\(key.stringValue)\" at \(path(ctx).isEmpty ? "top level" : path(ctx))"
+        case .keyNotFound(let key, let ctx): return "Missing “\(key.stringValue)” at \(path(ctx).isEmpty ? "top level" : path(ctx))."
         case .typeMismatch(_, let ctx), .valueNotFound(_, let ctx), .dataCorrupted(let ctx):
             return "\(ctx.debugDescription) (at \(path(ctx)))"
         @unknown default: return "\(error)"

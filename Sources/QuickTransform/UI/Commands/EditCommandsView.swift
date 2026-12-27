@@ -26,7 +26,7 @@ struct EditCommandsView: View {
                     CommandEditor(commandID: id, tab: $tab).id(id)
                 } else {
                     ContentUnavailableView("Select a command", systemImage: "text.cursor",
-                                           description: Text("Commands that share a shortcut appear in a numbered chooser. Drag a command to change its number, or into another group to change its shortcut."))
+                                           description: Text("Commands that share a shortcut appear in a numbered chooser. Drag to reorder or move between shortcut groups."))
                 }
             }
             .frame(minWidth: 480, maxWidth: .infinity, maxHeight: .infinity)
@@ -79,7 +79,7 @@ struct EditCommandsView: View {
         .searchable(text: $filter, placement: .sidebar, prompt: "Search")
         .toolbar {
             ToolbarItem {
-                Button("Add Command", systemImage: "plus", action: add).help("Add a command")
+                Button("Add Command", systemImage: "plus", action: add).help("Add command")
             }
         }
     }
@@ -111,7 +111,7 @@ struct EditCommandsView: View {
     private func add() {
         let commands = model.store.commands
         let combo = commands.first { $0.id == selection }?.shortcut ?? commands.compactMap(\.shortcut).first
-        let command = Command(name: "New command", shortcut: combo, order: nextOrder(combo),
+        let command = Command(name: "New Command", shortcut: combo, order: nextOrder(combo),
                               action: .prompt(PromptAction(provider: .appleOnDevice)))
         filter = ""
         model.store.update { $0.commands.append(command) }

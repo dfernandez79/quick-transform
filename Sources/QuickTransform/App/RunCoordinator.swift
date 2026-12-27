@@ -164,7 +164,7 @@ final class RunCoordinator {
             guard installed else {
                 chooserMachine = nil
                 apply(machine.handle(.captureFailed(
-                    "The chooser needs Accessibility and Input Monitoring access. Check Settings → General.")))
+                    "Chooser requires Accessibility and Input Monitoring. Check Settings → General.")))
                 return
             }
             let gen = generation
@@ -307,7 +307,7 @@ final class RunCoordinator {
                 switch outcome {
                 case .replaced: pill.showSuccess(captured?.method == .nothing ? "Inserted" : "Replaced")
                 case .copied: pill.showSuccess("Copied to clipboard", thumbnail: lastThumbnail())
-                case .copiedFallback: pill.showNotice(pendingNotice ?? "Result copied to clipboard.")
+                case .copiedFallback: pill.showNotice(pendingNotice ?? "Copied to clipboard.")
                 }
             case .showError(let message):
                 if waitingForApproval != nil { pill.showNeedsApproval(message) } else { pill.showError(message, recordID: record?.id) }
@@ -402,7 +402,7 @@ final class RunCoordinator {
                 guard gen == self.generation else { return }
                 self.hasLastResult = true
                 self.pendingNotice = self.droppedText != nil && self.target == nil && delivery.outcome == .copiedFallback
-                    ? "Can't replace dropped text here. Result copied to clipboard." : delivery.notice
+                    ? "Can’t replace dropped text. Copied to clipboard." : delivery.notice
                 self.record?.outputMethod = delivery.method
                 self.record?.outcome = delivery.outcome
                 self.finishRecord()

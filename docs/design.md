@@ -70,7 +70,7 @@ The pill is a small floating Liquid Glass capsule, by default at the top-center 
 |---|---|---|
 | Running | spinner · command name · elapsed seconds · ✕ | Clicking ✕ cancels the run. |
 | Success | ✓ · "Replaced" / "Copied to clipboard" | Fades out after about 1.2 s. |
-| Notice | ⓘ · e.g. "Focus changed. Result copied to clipboard." | Fades out after about 4 s. Hovering keeps it visible. |
+| Notice | ⓘ · e.g. "Focus changed. Copied to clipboard." | Fades out after about 4 s. Hovering keeps it visible. |
 | Error | ⚠ · short message · **Log** · **Retry** · **Dismiss** | Stays until the user dismisses it. Esc does not dismiss it, because the pill never takes focus. |
 
 Errors have a soft red light at the edges that fades in and then dims. From one state to the next, the pill changes size smoothly while the messages cross-fade. With Reduce Motion on, both changes are instant.
@@ -88,8 +88,7 @@ The menu-bar icon reflects the current state: idle, or running with an activity 
 - Settings…
 - Copy last result.
 - Recent runs, which opens the log.
-- Pause shortcuts
-- Debug, with read and write overrides for this Mac, a fake provider, and the welcome window. It only appears when the menu is opened with `⌥` held, in release builds too.
+- Debug, with a switch that pauses the shortcuts, read and write overrides for this Mac, a fake provider, and the welcome window. It only appears when the menu is opened with `⌥` held, in release builds too.
 - Quit
 
 ### 3.5 Commands panel
@@ -142,7 +141,7 @@ A tab with a problem gets an orange dot, because the problem may be out of sight
 
 There are two targets, so that the core logic can be unit tested without UI or system permissions:
 
-- **`QuickTransformCore`** (Swift package, no AppKit). This holds the command model, config encoding and migration, template rendering, chooser key handling as a pure state machine, provider request building and response parsing, output post-processing, and the run state machine.
+- **`QuickTransformCore`** (Swift package, no AppKit). This holds the command model, config encoding, template rendering, chooser key handling as a pure state machine, provider request building and response parsing, output post-processing, and the run state machine.
 - **`QuickTransform`** (app target). This holds the AppKit/SwiftUI UI, Accessibility, event taps, pasteboard, Keychain, and networking glue.
 
 Tooling:
@@ -216,7 +215,7 @@ The options are `abort` (default; error pill "No text selected"), `useClipboard`
 
 - The focused element has a settable `kAXSelectedTextAttribute` (`AXUIElementIsAttributeSettable`), and its role is a text role (`AXTextArea`, `AXTextField`, `AXComboBox`, or a web area with `AXEditable`/contenteditable).
 - The app is not on the built-in **clipboard-only list**: Terminal, iTerm2, Ghostty, and other terminal emulators. Users can edit this list.
-- If editability is false or unknown, fall back to clipboard output and show a notice pill: "Not editable. Result copied to clipboard." The result is never lost silently.
+- If editability is false or unknown, fall back to clipboard output and show a notice pill: "Not editable. Copied to clipboard." The result is never lost silently.
 - Running the same command on a read-only selection is not an error. The user simply gets the clipboard result.
 
 The last result is always kept in memory. "Copy last result" is available in the menu bar and in the pill's hover actions, so a result can be recovered even when a paste fails silently.
@@ -321,12 +320,11 @@ struct ScriptAction: Codable {
 - **Group key.** A group is the `KeyCombo`. The "multiple commands per shortcut" feature is derived from the commands themselves, so it needs no separate entity.
 - **Placeholders.** `{{selection}}`, `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{date}}`, `{{before:10}}` and `{{after:10}}`. The number is how many lines to send from before or after the selection (10 if left out), from at most 4,000 characters on each side. `{{url}}` is only ever an http or https address: outside a web page it is empty, so file paths are never sent. If a prompt has no `{{selection}}`, the selection is appended after a blank line. The editor reports unknown placeholders; at run time they are left as written.
 - **Context** means the extra information the command may send to the model. It is opt-in per command, because it can leak data (see §11): the app collects only what the prompt has a placeholder for.
-- **Version 1 files** had `instructions`, `template` and `context` switches. They are read as one prompt. A placeholder whose switch was off is removed, so upgrading never sends more than before. The file is rewritten as version 2 on the next edit.
 
 ### 7.2 Storage
 
 - **Location.** Commands are stored in `~/Library/Application Support/QuickTransform/config.json`:
-  - pretty-printed JSON with a `version` field and forward migrations;
+  - pretty-printed JSON;
   - human-editable;
   - the file is watched, and the app reloads it when it changes;
   - a command with the same `id` as an earlier one gets a new one when the file is read.
@@ -406,7 +404,7 @@ export default async function (input, tools) {
 **Engine.** QuickJS-ng, vendored and running inside the app, off the main thread ([ADR 1](adr/0001-quickjs-for-scripts.md)).
 
 - Each run gets a new engine that is released when it ends. Nothing is kept between runs.
-- "Stop after" covers the whole run, nested commands included. Stopping or cancelling interrupts the script, cancels its requests, and ends the shell processes it started.
+- "Timeout" covers the whole run, nested commands included. Stopping or cancelling interrupts the script, cancels its requests, and ends the shell processes it started.
 - Memory is limited, so a runaway script fails instead of slowing down the Mac. What a script returns or passes to its tools has a limit too: 256 MB and about a million values.
 - `console.log` is added to the run's log entry, under the same rule as other text (§11).
 - Not included: imports and npm packages, `Intl`, and timers.
@@ -540,7 +538,7 @@ A standard macOS settings window (AppKit's toolbar tab style): an icon per page,
 
 - **Core unit tests (Swift Testing).** Cover:
   - template rendering;
-  - config decoding and migration;
+  - config decoding;
   - the chooser state machine;
   - the run state machine;
   - post-processing;

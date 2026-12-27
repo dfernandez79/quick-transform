@@ -42,15 +42,15 @@ struct ScriptPermissions: View {
                     Text(permission.names.joined(separator: ", ")).font(.caption.monospaced())
                 }
                 if permission == .network, script.permissions.contains(.network) {
-                    TextField("Only these hosts", text: $hosts, prompt: Text("Any host"))
-                        .help("Host names, separated by commas")
+                    TextField("Allowed hosts", text: $hosts, prompt: Text("Any host"))
+                        .help("Comma-separated host names")
                         .onChange(of: hosts) { if ScriptHosts.parse(hosts) != script.hosts { script.hosts = ScriptHosts.parse(hosts) } }
                 }
             }
         } header: {
-            Text("The script can use")
+            Text("Script permissions")
         } footer: {
-            Text("The selection and the date are always available.")
+            Text("Selection and date are always available.")
                 .foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
         }
         .onChange(of: script.hosts, initial: true) {
@@ -78,14 +78,14 @@ struct ScriptReviewView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Allow “\(name)” to run on this Mac?").font(.title3.weight(.semibold))
                 Text(new == nil
-                    ? "This script didn't come from this app on this Mac. Read it before you allow it."
-                    : "This script changed outside the app since you allowed it. Read it before you allow it again.")
+                    ? "This script was created outside Quick Transform. Review it before allowing."
+                    : "This script was modified outside Quick Transform since you approved it. Review the changes before allowing.")
                     .foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(script.permissions.isEmpty ? "It only gets the text to work on and the date." : "It can use:")
+                Text(script.permissions.isEmpty ? "Accesses only the selected text and date." : "Can access:")
                 ForEach(script.sortedPermissions, id: \.self) { permission in
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Image(systemName: permission.symbol).frame(width: 18).foregroundStyle(.secondary)
@@ -107,7 +107,7 @@ struct ScriptReviewView: View {
             }
             .accessibilityElement(children: .combine)
             if ScriptSyntax.hasHiddenCharacters(script.script) {
-                Label("It has invisible characters or unusual line breaks, which can make code look like something else.", systemImage: "exclamationmark.triangle.fill")
+                Label("Contains hidden characters or unusual line breaks that can disguise code.", systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
             }
             PlainTextView(text: .constant(script.script), kind: .code, isEditable: false)
@@ -115,7 +115,7 @@ struct ScriptReviewView: View {
             HStack {
                 Spacer()
                 Button("Don't Allow", action: close).keyboardShortcut(.cancelAction)
-                Button("Allow on This Mac") {
+                Button("Allow") {
                     allow()
                     close()
                 }
@@ -127,10 +127,10 @@ struct ScriptReviewView: View {
 
     private var whenNothingIsSelected: String {
         switch emptySelection {
-        case .abort: "When nothing is selected, it doesn't run."
-        case .useClipboard: "When nothing is selected, it gets what is on the clipboard."
-        case .selectAll: "When nothing is selected, it gets all the text."
-        case .insert: "When nothing is selected, it runs without any text."
+        case .abort: "If nothing is selected: doesn’t run."
+        case .useClipboard: "If nothing is selected: uses clipboard."
+        case .selectAll: "If nothing is selected: selects all text."
+        case .insert: "If nothing is selected: runs without input."
         }
     }
 

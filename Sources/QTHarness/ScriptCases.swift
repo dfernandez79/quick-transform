@@ -127,7 +127,7 @@ struct ScriptCases {
             test("a model, a command, the network and the shell in one", [
                 Self.command("""
                 export default async (input, tools) => {
-                  const model = await tools.generateText({ prompt: input.selection });
+                  const model = await tools.generateText({ provider: "appleOnDevice", prompt: input.selection });
                   const command = await tools.runCommand("Nested", input.selection);
                   const page = await tools.fetch("https://example.org");
                   const shell = await tools.shell("tr a-z A-Z", { stdin: input.selection });
@@ -209,12 +209,12 @@ struct ScriptCases {
                 let (ok, detail) = copied(o, ["public.svg-image", "public.utf8-plain-text"])
                 return (ok && o.clipboard == Self.svg, detail)
             },
-            test("a generated image", [Self.command("export default (i, t) => t.generateImage({ model: 'a/b', prompt: i.selection })", permissions: [.models])]) { o in
+            test("a generated image", [Self.command("export default (i, t) => t.generateImage({ provider: 'openRouter', model: 'a/b', prompt: i.selection })", permissions: [.models])]) { o in
                 let (ok, detail) = copied(o, ["public.png"])
                 return (ok && o.clipboard == nil, detail)
             },
             test("an SVG and a PNG together", [Self.command("""
-            export default async (i, t) => [{ type: 'image/svg+xml', data: `\(Self.svg)` }, await t.generateImage({ model: 'a/b', prompt: 'x' })]
+            export default async (i, t) => [{ type: 'image/svg+xml', data: `\(Self.svg)` }, await t.generateImage({ provider: 'openAI', model: 'm', prompt: 'x' })]
             """, permissions: [.models])]) { o in copied(o, ["public.svg-image", "public.png", "public.utf8-plain-text"]) },
             test("an image that can't be read", [Self.command("export default () => ({ type: 'image/png', data: 'no' })")]) { o in
                 (o.unchanged && o.clipboard == Cases.sentinel && o.record?.errorMessage?.contains("isn't an image") == true, "clipboard kept: \(o.clipboard == Cases.sentinel)")

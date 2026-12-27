@@ -61,18 +61,20 @@ Window title: **Welcome to Quick Transform** (hidden, but read by VoiceOver)
 | Not Now | Next page, without the permission |
 | Continue | Next page, with the permission |
 
-### Page 3: Add an OpenRouter Key
+### Page 3: Add an API Key
 
-- Optional. Starter commands run on-device with Apple Intelligence. Add a key for OpenRouter models.
+- Optional. Starter commands run on-device with Apple Intelligence. Add a key to use models from OpenRouter or OpenAI.
 
 | Label | What it does |
 |---|---|
-| sk-or-… | Placeholder of the key field |
+| OpenRouter, OpenAI | Switch between the two |
+| Base URL | OpenAI only. Filled in with the current one |
+| sk-or-…, sk-…, Optional | Placeholder of the key field. “Optional” for a server that isn’t OpenAI |
 | Stored in Keychain. You can also add one later in Settings. | Note under the field |
 | Key saved | Shows instead of the field when there is a key |
 | Couldn’t save the key to Keychain. | Error |
 | Not Now | Next page, without a key |
-| Save and Continue | Saves the typed key |
+| Save and Continue | Saves the typed key and base URL |
 | Continue | Next page, when there is a key |
 
 ### Page 4: Try it
@@ -158,16 +160,18 @@ Window title: **Edit Commands** (hidden, but read by VoiceOver)
 | AI model | Heading in that menu |
 | Apple Intelligence (On-Device) | Apple's model, on this Mac |
 | OpenRouter | A model on OpenRouter |
+| OpenAI | A model on OpenAI or the server in Settings |
 | Code | Heading in that menu |
 | JavaScript | A script |
-| Model | OpenRouter only |
-| vendor/model | Placeholder of the model field |
+| Model | OpenRouter and OpenAI |
+| vendor/model, model | Placeholder of the model field |
 | Choose a model | Tooltip of the warning sign beside the field |
 | Browse… | Opens the model list |
-| Reasoning effort | How long the model thinks before it answers. OpenRouter only |
+| Reasoning effort | How long the model thinks before it answers. OpenRouter and OpenAI |
 | Model default | Leaves the effort to the model |
 | None, Minimal, Low, Medium, High, Extra High, Max | The levels |
 | Text is sent to OpenRouter. | Note under the prompt |
+| Text is sent to {server}. | Note under the prompt: OpenAI, a server on this Mac, or the host |
 | Text stays on this Mac. | Note under the prompt |
 | Selected text is appended automatically. | Note when the prompt has no `{{selection}}` |
 | Insert Placeholder | Menu that adds a placeholder to the prompt |
@@ -175,7 +179,7 @@ Window title: **Edit Commands** (hidden, but read by VoiceOver)
 
 Warnings:
 
-- Add an OpenRouter key in Settings → Providers.
+- Add an {provider} key in Settings → Providers.
 - The on-device model supports text only.
 - Unknown placeholder {{name}}.
 - Requires “{switch}”. Enable it in Behavior.
@@ -325,14 +329,20 @@ Errors before the command runs:
 
 Errors from a model:
 
-- Add an OpenRouter key in Settings
-- Invalid OpenRouter key
+- Add an {provider} key in Settings
+- Invalid {provider} key
+- Add a key for {server} in Settings
+- Invalid key for {server}
+- Model “{model}” isn’t available on {server}
+- Can’t connect to {server}
+- Can’t connect to {server}. Check Privacy & Security → Local Network in System Settings.
+- The server redirects to another address
 - Out of credits
 - Rate limited
-- Request blocked by OpenRouter
+- Request blocked by {server}
 - No internet connection
 - Timed out after {number} s
-- Selection too long for the on-device model. Use an OpenRouter model.
+- Selection too long for the on-device model. Use an OpenRouter or OpenAI model.
 - The on-device model returns text only
 - Model ran out of tokens before answering. Increase max tokens or lower reasoning effort.
 - The model is down or returned an invalid response
@@ -370,8 +380,9 @@ Errors from a script:
 - tools.{tool}: “{name}” can be {values}.
 - tools.{tool}: “maxOutputTokens” is out of range.
 - tools.{tool} needs a “prompt”.
-- tools.{tool} needs a “model” for OpenRouter.
-- tools.generateImage only works with OpenRouter.
+- tools.{tool} needs a “provider”: appleOnDevice, openRouter, openAI.
+- tools.{tool} needs a “model” for {provider}.
+- tools.generateImage needs openRouter or openAI as its “provider”.
 - tools.runCommand needs the name of a command and the text to give it.
 - There is no command called “{name}”.
 - There are {number} commands called “{name}”. Give them different names.
@@ -431,6 +442,19 @@ The window title is the name of the tab.
 | Key name: | After verifying |
 | Credit remaining: | After verifying |
 | Usage: | After verifying, for a key without a limit |
+| OpenAI base URL: | — |
+| Save | Saves the address, and adds `/v1` if it is missing |
+| Reset to OpenAI | Goes back to OpenAI’s address |
+| Saved, but not checked. {reason} | The server didn’t answer |
+| Enter a full address (e.g., https://litellm.example.com/v1). | Error |
+| Use https. Only this Mac, .local names, and IP addresses can use http. | Error |
+| Also works with servers compatible with OpenAI, such as LiteLLM, Ollama, and LM Studio. Saved only on this Mac. | Note |
+| OpenAI key: | The rest is as for OpenRouter |
+| sk-… | Placeholder of the key field |
+| Optional | Placeholder for a server that isn’t OpenAI |
+| Verify | Checks the address and the key |
+| Connected to {server} | It worked |
+| Text is sent to {server}. Each base URL has its own key. | Note |
 | Apple Intelligence: | — |
 | Available | Or one of the reasons listed under the Transformation tab |
 | Runs on this Mac. Long selections may exceed its context window. | Note |
@@ -501,7 +525,7 @@ Window title: **Run Log**
 | Succeeded, Failed, Cancelled, Running | Status |
 | {number} characters | Input length |
 | Accessibility, Copy (⌘C), Clipboard, Select All & Copy, None, Drag & Drop | Captured with |
-| Apple Intelligence, OpenRouter | Provider |
+| Apple Intelligence, OpenRouter, OpenAI | Provider |
 | None, Minimal, Low, Medium, High, Extra High, Max | Effort |
 | Paste (⌘V), Accessibility write, Clipboard | Delivered by |
 | Replaced, Copied, Copied (fallback) | Outcome |

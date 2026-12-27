@@ -300,8 +300,8 @@ enum Action: Codable {
 }
 
 struct PromptAction: Codable {
-  var provider: ProviderID         // .appleOnDevice | .openRouter
-  var model: String                // OpenRouter model slug; ignored for Apple
+  var provider: ProviderID         // .appleOnDevice | .openRouter | .openAI
+  var model: String                // a model of OpenRouter or OpenAI; ignored for Apple
   var prompt: String               // "Fix the grammar:\n\n{{selection}}"
   var effort: ReasoningEffort?     // none | minimal | low | medium | high
   var temperature: Double?         // config.json only; nil = the model's default
@@ -383,7 +383,7 @@ export default async function (input, tools) {
 
 - Using something that is off stops the run: "This script needs “Run shell commands”. Turn it on in Behavior." The editor also warns when it sees the name.
 - Context is read before the script starts, so it matches the moment the shortcut was pressed.
-- `generateText` and `generateImage` take `provider`, `model`, `prompt`, `effort`, `temperature` and `maxOutputTokens`. Images need OpenRouter. `generateImage` returns a result the script can return as it is.
+- `generateText` and `generateImage` take `provider`, `model`, `prompt`, `effort`, `temperature` and `maxOutputTokens`. `provider` is required, so a script always says where the text goes. `model` is too, except for Apple, which has no images. `generateImage` returns a result the script can return as it is.
 - `runCommand` finds a command by its exact name. A missing or duplicated name is an error, a disabled one too, and renaming a command warns if a script mentions it. It returns the command's result and never writes it anywhere. A script it runs keeps its own permissions and needs its own approval. Its context comes from the app the run started in. A command that is already running further up the chain is an error, so loops end.
 - `shell` runs the user's login shell (`$SHELL -l -c`) in the home folder. `stdin` is text or bytes. It returns `stdout` and `stderr` as text; `output: "bytes"` makes `stdout` a `Uint8Array`. A non-zero exit status is an error, with stderr in the log. When the shell ends, so does everything it left in the background, except a process that started a session of its own, as daemons do. Stopping a run asks its processes to end and gives them half a second to clean up. Text should go in through `stdin`: placed inside the command, it could be run as code.
 
@@ -441,12 +441,12 @@ enum ModelResult { case text(String), image(Data, uti: UTType) }
 
 ### 9.1 Apple Foundation Models (on device)
 
-- **One message.** The whole prompt is sent as a single user message, on both providers. Sending the text before the selection as the session's instructions, and the selection alone as the message, made the on-device model answer the selection instead of transforming it ("What is the capital of France?" was summarized as "Paris").
+- **One message.** The whole prompt is sent as a single user message, on every provider. Sending the text before the selection as the session's instructions, and the selection alone as the message, made the on-device model answer the selection instead of transforming it ("What is the capital of France?" was summarized as "Paris").
 - **API.** `LanguageModelSession` and `respond(to:options:)`, with `GenerationOptions` for temperature and maximum response tokens. A new session is created for every run; runs share no history.
 - **Availability.** Check `SystemLanguageModel.default.availability`. The model is unavailable when the device is ineligible, Apple Intelligence is turned off, or model assets are still downloading. Commands that use the on-device model show this reason in Settings and in the error pill.
 - **Context limit.** The context is small: Apple documents 4096 tokens per session, and the code should read `SystemLanguageModel.contextSize` rather than hard-code it.
   - Before calling the model, estimate the token count of the prompt and the expected output.
-  - If the input is too large, fail fast with "Selection too long for the on-device model. Use an OpenRouter model."
+  - If the input is too large, fail fast with "Selection too long for the on-device model. Use an OpenRouter or OpenAI model."
   - Overflow can still throw at run time; map that error to the same message.
 - **Settings.** `effort` and `model` do not apply to this provider and are hidden in the UI.
 - **Output.** Text only. *To verify:* the Private Cloud Compute model variant (`PrivateCloudComputeLanguageModel`), which has a larger context, and whether third-party apps can use it. Also verify Image Playground / `ImageCreator` as an on-device image source.
@@ -484,6 +484,33 @@ enum ModelResult { case text(String), image(Data, uti: UTType) }
 - 429 → "Rate limited".
 - Timeout → "Timed out after N s".
 
+### 9.3 OpenAI and compatible servers
+
+**Base URL**
+
+- `https://api.openai.com/v1` by default. It can be any server that speaks the same API, such as LiteLLM, Ollama or LM Studio. One base URL serves every OpenAI command.
+- It is per-machine state, never in config.json (docs/adr/0003). Each base URL has its own key.
+- OpenAI needs a key. For other servers it is optional, and without one no `Authorization` header is sent.
+- `http` only for this Mac, `.local` names and IP addresses. `NSAllowsLocalNetworking` lets macOS allow those.
+- If the address has no version, saving it asks for `/v1/models`. If the server answers there, `/v1` is added.
+- Redirects to another server are not followed.
+
+**Requests**
+
+- Text: `POST /chat/completions`. Every compatible server supports it, unlike the Responses API. Models that only work with Responses, such as the `-pro` ones, don't work.
+- Effort goes in `reasoning_effort`, and is omitted when nil. Each model supports different levels, and the model list doesn't say which, so an unsupported one shows the server's error.
+- `maxOutputTokens` goes in `max_completion_tokens` for OpenAI, and in `max_tokens` for other servers.
+- Images: `POST /images/generations`. The result is base64 or an `https` address, which is downloaded without the key.
+
+**Model picker**
+
+- `GET /models`, cached for a day and forgotten when the base URL or the key changes.
+- The list has only names. For OpenAI, the ones that can't answer (speech, embeddings and so on) are hidden by name. Other servers show everything. The user can always type a name.
+
+**Errors**
+
+- As in §9.2, plus: an unknown model names the model and the server, and a server that can't be reached is named too.
+
 ## 10. Results
 
 | Result | `output = replace` | `output = clipboard` |
@@ -516,7 +543,7 @@ Replacement keeps undo working (§5.3). Clipboard output intentionally **does no
   - By default, selection and result text are **not** written to disk; only lengths and metadata are. A setting, "Keep full text in log (debug)", turns full text on for the runs that follow. Turning it off also removes the text of earlier runs the next time the log is written.
   - Diagnostics also go to `os.Logger` (subsystem `app.quicktransform`). Private values use `privacy: .private`.
 - **Retry.** Re-runs with the captured input. Retry does not capture again, because the selection may have changed.
-- **Network disclosure.** Text sent to OpenRouter leaves the device. Settings labels each command "On device" or "Sends text to OpenRouter (model X)".
+- **Network disclosure.** Text sent to OpenRouter or OpenAI leaves the device. For another base URL, the editor and Settings name its host, or say it is a server on this Mac. Settings labels each command "On device" or "Sends text to OpenRouter (model X)".
 - **Scripts.** A script can only send text anywhere through a permission the user approved on this Mac (§7.3). The log lists the tools a run used.
   - An error message from a model or its server, one that a script wrote, or one that quotes something from a script such as a host or a command name, can hold the text it worked on. The pill shows it in full. Like that text, it is only written to disk when full text is on. Otherwise the log says what kind of error it was, and the line. The system log never has it.
 - **Key handling.** The key is read from the Keychain only at request time.
@@ -530,7 +557,7 @@ A standard macOS settings window (AppKit's toolbar tab style): an icon per page,
 | Page | Contents |
 |---|---|
 | **General** | Launch at login, pill position (small pictures of the screen, like Appearance in System Settings), permissions status with "Open System Settings" buttons, config file location ("Reveal in Finder"). |
-| **Providers** | OpenRouter key (Keychain), "Verify Key" button, credit balance (if the API exposes it), Apple Intelligence availability status. |
+| **Providers** | OpenRouter key (Keychain), "Verify Key" button, credit balance (if the API exposes it), OpenAI base URL and its key, Apple Intelligence availability status. |
 | **Behavior** | Read and write method defaults, copy/paste timeouts, results. |
 | **Apps** | Per-app overrides. Yours come first. The built-in ones show only with "Show built-in overrides" on, unless they were changed. |
 

@@ -16,6 +16,16 @@ _Avoid_: Template, instructions
 **Script**: A transformation written in JavaScript. _Avoid_: Shell command,
 plugin
 
+**Provider**: What runs the AI model a prompt or a script asks for: Apple
+Intelligence, OpenRouter or OpenAI. _Avoid_: Service, engine
+
+**Base URL**: The address the OpenAI provider sends requests to: OpenAI's own, or
+a compatible server's. It belongs to one Mac, so it never travels with a command.
+_Avoid_: Host (that is what a script may reach), endpoint
+
+**Key**: The secret a provider asks for. It belongs to one Mac and to one base
+URL, so a server never gets another server's key. _Avoid_: Token, password
+
 **Selection**: The text a command works on, whether it was selected, dropped, or
 taken from the clipboard.
 

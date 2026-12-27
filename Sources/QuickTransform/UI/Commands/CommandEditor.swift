@@ -23,7 +23,7 @@ struct CommandEditor: View {
     @State private var nameBefore: String?
 
     var body: some View {
-        let issues = CommandValidator.validate(command.wrappedValue, hasOpenRouterKey: model.hasOpenRouterKey,
+        let issues = CommandValidator.validate(command.wrappedValue, missingKeys: model.missingKeys,
                                                commandNames: Set(model.store.commands.map(\.name)))
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
@@ -106,8 +106,8 @@ struct CommandEditor: View {
     }
 
     private func flagged(_ issues: [ValidationIssue]) -> Set<Tab> {
-        // An unfinished OpenRouter setup is explained in the Transformation tab; no dot for it.
-        var tabs = Set(issues.filter { $0 != .missingModel && $0 != .missingOpenRouterKey }.compactMap(\.tab))
+        // An unfinished setup of a provider is explained in the Transformation tab; no dot for it.
+        var tabs = Set(issues.filter { if case .missingKey = $0 { false } else { $0 != .missingModel } }.compactMap(\.tab))
         if scriptError != nil { tabs.insert(.transformation) }
         if command.wrappedValue.action.prompt?.provider == .appleOnDevice,
            AppleFMProvider.availabilityReason() != .ready { tabs.insert(.transformation) }
@@ -119,7 +119,7 @@ private extension ValidationIssue {
     /// The tab that can fix it. Nil for the ones shown at the top.
     var tab: CommandEditor.Tab? {
         switch self {
-        case .unknownPlaceholder, .imageOnDevice, .missingModel, .missingOpenRouterKey, .permissionOff, .unknownCommand: .transformation
+        case .unknownPlaceholder, .imageOnDevice, .missingModel, .missingKey, .permissionOff, .unknownCommand: .transformation
         case .invalidTimeout, .invalidHost: .behavior
         case .emptyName: nil
         }
@@ -231,6 +231,8 @@ private struct TransformationTab: View {
     /// What the menu switched away from, so trying the other kind loses nothing.
     @State private var lastPrompt: PromptAction?
     @State private var lastScript: ScriptAction?
+    /// The model of each provider, because another one doesn't have it.
+    @State private var lastModels: [ProviderID: String] = [:]
     @State private var showingModels = false
     @State private var inserter = PromptInserter()
 
@@ -245,12 +247,12 @@ private struct TransformationTab: View {
         } set: { engine in
             switch (engine, action) {
             case (.model(let provider), .prompt(var prompt)):
-                prompt.provider = provider
+                switchProvider(of: &prompt, to: provider)
                 action = .prompt(prompt)
             case (.model(let provider), .script(let script)):
                 lastScript = script
                 var prompt = lastPrompt ?? PromptAction(provider: provider)
-                prompt.provider = provider
+                switchProvider(of: &prompt, to: provider)
                 action = .prompt(prompt)
             case (.javaScript, .prompt(let prompt)):
                 lastPrompt = prompt
@@ -261,6 +263,13 @@ private struct TransformationTab: View {
         }
     }
 
+    private func switchProvider(of prompt: inout PromptAction, to provider: ProviderID) {
+        guard provider != prompt.provider else { return }
+        if prompt.provider.hasModels { lastModels[prompt.provider] = prompt.model }
+        if provider.hasModels { prompt.model = lastModels[provider] ?? "" }
+        prompt.provider = provider
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(spacing: 0) {
@@ -269,6 +278,7 @@ private struct TransformationTab: View {
                         Section("AI model") {
                             Text("Apple Intelligence (On-Device)").tag(Engine.model(.appleOnDevice))
                             Text("OpenRouter").tag(Engine.model(.openRouter))
+                            Text("OpenAI").tag(Engine.model(.openAI))
                         }
                         Section("Code") {
                             Text("JavaScript").tag(Engine.javaScript)
@@ -279,7 +289,7 @@ private struct TransformationTab: View {
                     // Switching away and back must not count as writing the script here.
                     .disabled(needsApproval)
                 }
-                if let prompt, prompt.wrappedValue.provider == .openRouter { openRouterRows(prompt) }
+                if let prompt, prompt.wrappedValue.provider.hasModels { modelRows(prompt) }
             }
             .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
 
@@ -318,7 +328,7 @@ private struct TransformationTab: View {
         .frame(minHeight: 38)
     }
 
-    @ViewBuilder private func openRouterRows(_ prompt: Binding<PromptAction>) -> some View {
+    @ViewBuilder private func modelRows(_ prompt: Binding<PromptAction>) -> some View {
         Divider().padding(.horizontal, 12)
         row("Model") {
             if issues.contains(.missingModel) {
@@ -328,14 +338,13 @@ private struct TransformationTab: View {
                     .help(message)
                     .accessibilityLabel(message)
             }
-            TextField("Model", text: prompt.model, prompt: Text("vendor/model"))
+            TextField("Model", text: prompt.model, prompt: Text(prompt.wrappedValue.provider == .openAI ? "model" : "vendor/model"))
                 .textFieldStyle(.roundedBorder)
                 .labelsHidden()
                 .frame(maxWidth: 280)
             Button("Browse…") { showingModels = true }
                 .popover(isPresented: $showingModels, arrowEdge: .bottom) {
-                    ModelPicker(kind: prompt.wrappedValue.resultKind, selection: prompt.model, isPresented: $showingModels)
-                        .environment(model)
+                    ModelPicker(catalog: model.catalog(of: prompt.wrappedValue.provider), kind: prompt.wrappedValue.resultKind, selection: prompt.model, isPresented: $showingModels)
                 }
         }
         Divider().padding(.horizontal, 12)
@@ -352,10 +361,10 @@ private struct TransformationTab: View {
     private func promptFooter(_ prompt: PromptAction) -> some View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 4) {
-                if prompt.provider == .openRouter {
-                    Label("Text is sent to OpenRouter.", systemImage: "network")
-                } else {
-                    Label("Text stays on this Mac.", systemImage: "lock.laptopcomputer")
+                switch prompt.provider {
+                case .appleOnDevice: Label("Text stays on this Mac.", systemImage: "lock.laptopcomputer")
+                case .openRouter: Label("Text is sent to OpenRouter.", systemImage: "network")
+                case .openAI: Label("Text is sent to \(model.openAIServer.destination).", systemImage: "network")
                 }
                 if !TemplateRenderer.placeholders(in: prompt.prompt).contains(.selection) {
                     Text("Selected text is appended automatically.")
@@ -434,14 +443,14 @@ private struct BehaviorTab: View {
 }
 
 struct ModelPicker: View {
-    @Environment(AppModel.self) private var model
+    let catalog: ModelCatalog
     let kind: ResultKind
     @Binding var selection: String
     @Binding var isPresented: Bool
     @State private var query = ""
 
     var body: some View {
-        let all = model.catalog.models(for: kind)
+        let all = catalog.models(for: kind)
         let models = all.filter {
             query.isEmpty || $0.id.localizedCaseInsensitiveContains(query) || $0.displayName.localizedCaseInsensitiveContains(query)
         }
@@ -449,17 +458,21 @@ struct ModelPicker: View {
             HStack {
                 SearchField(prompt: "Search \(kindName) models", text: $query)
                 Button {
-                    Task { await model.catalog.refreshIfStale(force: true) }
+                    Task { await catalog.refreshIfStale(force: true) }
                 } label: {
                     // The hidden icon keeps the button's size.
                     Image(systemName: "arrow.clockwise")
-                        .opacity(model.catalog.isLoading ? 0 : 1)
-                        .overlay { if model.catalog.isLoading { ProgressView().controlSize(.mini) } }
+                        .opacity(catalog.isLoading ? 0 : 1)
+                        .overlay { if catalog.isLoading { ProgressView().controlSize(.mini) } }
                 }
                 .help("Refresh the model list")
-                .accessibilityLabel(model.catalog.isLoading ? "Loading the model list" : "Refresh the model list")
-                .disabled(model.catalog.isLoading)
+                .accessibilityLabel(catalog.isLoading ? "Loading the model list" : "Refresh the model list")
+                .disabled(catalog.isLoading)
             }
+            status(count: all.count)
+                .font(.caption)
+                .lineLimit(1)
+                .padding(.horizontal, 4)
             List(models) { m in
                 Button {
                     selection = m.id
@@ -467,7 +480,7 @@ struct ModelPicker: View {
                 } label: {
                     VStack(alignment: .leading) {
                         Text(m.displayName)
-                        Text(m.id).font(.caption).foregroundStyle(.secondary)
+                        if m.displayName != m.id { Text(m.id).font(.caption).foregroundStyle(.secondary) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
@@ -476,34 +489,31 @@ struct ModelPicker: View {
             }
             .scrollContentBackground(.hidden) // only the popover's own glass
             .overlay {
-                if models.isEmpty, !model.catalog.isLoading {
-                    Text(model.catalog.catalog == nil ? "Press ↻ to load the model list." : "No matching models")
+                if models.isEmpty, !catalog.isLoading {
+                    Text(catalog.catalog == nil ? "Press ↻ to load the model list." : "No matching models")
                         .foregroundStyle(.secondary)
                 }
             }
-            status(count: all.count)
-                .font(.caption)
-                .lineLimit(1)
         }
         .padding(10)
         .frame(width: 380, height: 420)
         // The form row that opens this popover aligns its fields to the right.
         .multilineTextAlignment(.leading)
-        .onAppear { model.catalog.load() }
-        .task { await model.catalog.refreshIfStale() }
+        .onAppear { catalog.load() }
+        .task { await catalog.refreshIfStale() }
     }
 
     private var kindName: String { kind == .image ? "image" : "text" }
 
     /// Always one line, so nothing moves while the list loads.
     @ViewBuilder private func status(count: Int) -> some View {
-        if let error = model.catalog.lastError, !model.catalog.isLoading {
+        if let error = catalog.lastError, !catalog.isLoading {
             Text(error).foregroundStyle(.red).help(error)
-        } else if let catalog = model.catalog.catalog {
-            Text("\(count) \(kindName) models, updated \(catalog.fetchedAt.formatted(.relative(presentation: .named)))")
+        } else if let list = catalog.catalog {
+            Text("\(count) \(kindName) models, updated \(list.fetchedAt.formatted(.relative(presentation: .named)))")
                 .foregroundStyle(.secondary)
         } else {
-            Text(model.catalog.isLoading ? "Loading the model list…" : "No model list yet").foregroundStyle(.secondary)
+            Text(catalog.isLoading ? "Loading the model list…" : "No model list yet").foregroundStyle(.secondary)
         }
     }
 }

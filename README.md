@@ -8,7 +8,7 @@ See [docs/design.md](docs/design.md) and [docs/plan.md](docs/plan.md).
 
 - macOS 26 or later (Foundation Models), with Apple Intelligence enabled for the on-device model.
 - Full Xcode 26 or later for building. The Command Line Tools alone are not enough.
-- An OpenRouter API key (optional) for OpenRouter models and image generation.
+- An OpenRouter or OpenAI API key (optional), or a server compatible with OpenAI such as LiteLLM, Ollama or LM Studio, for other models and image generation.
 
 ## Build and run
 
@@ -70,7 +70,7 @@ It can use more than the selection, but only what you turn on in **Behavior**. E
 | Page URL | `input.url` |
 | Clipboard | `input.clipboard` |
 | Surrounding text | `input.before`, `input.after`, up to 4,000 characters each |
-| Use AI models | `tools.generateText({ prompt })`, `tools.generateImage({ model, prompt })`. Also `provider`, `effort`, `temperature` and `maxOutputTokens` |
+| Use AI models | `tools.generateText({ provider, model, prompt })`, `tools.generateImage({ provider, model, prompt })`. The provider is `"appleOnDevice"` (text only, no `model`), `"openRouter"` or `"openAI"`. Also `effort`, `temperature` and `maxOutputTokens` |
 | Run other commands | `tools.runCommand("Name", text)` |
 | Network access | `tools.fetch(url, { method, headers, body })`, `https` only. You can limit it to some hosts |
 | Run shell commands | `tools.shell(command, { stdin, output })`, in your login shell and home folder |
@@ -84,6 +84,7 @@ All tools return promises, so use `await`. `console.log` writes to the run's ent
 ```js
 export default async function (input, tools) {
   const code = await tools.generateText({
+    provider: "openRouter",
     model: "vendor/model",
     prompt: "Write a Mermaid diagram for this text. Return only the code, without a fence.\n\n" + input.selection,
   });
@@ -145,7 +146,9 @@ mv ~/Library/Application\ Support/QuickTransform/config.json ~/.config/quick-tra
 
 Then relaunch Quick Transform. It picks the location at launch.
 
-**Setting the key from a bootstrap script.** The key is a generic password with service `app.quicktransform` and account `openrouter-api-key`, so a setup script can install it from your password manager:
+**Using a server compatible with OpenAI.** Set its base URL in **Settings → Providers**, for example `http://localhost:11434/v1` for Ollama. The app adds a missing `/v1` if the server answers there. The base URL applies to every OpenAI command and is saved only on this Mac, not in `config.json` ([why](docs/adr/0003-base-url-stays-on-the-mac.md)). Plain `http` works only for this Mac, `.local` names and IP addresses.
+
+**Setting the keys from a bootstrap script.** A key is a generic password with service `app.quicktransform`. The account is `openrouter-api-key` for OpenRouter, and `openai-api-key` followed by a space and the base URL for OpenAI, such as `openai-api-key https://api.openai.com/v1`. So a setup script can install it from your password manager:
 
 ```sh
 security add-generic-password -U -s app.quicktransform -a openrouter-api-key \
@@ -154,7 +157,7 @@ security add-generic-password -U -s app.quicktransform -a openrouter-api-key \
 
 `op read` is the 1Password CLI; use any secret source. Because the `security` tool created the item, macOS asks once whether Quick Transform may read it. Choose **Always Allow**.
 
-The run log (`runs.jsonl`) and the model cache stay in `~/Library/Application Support/QuickTransform/` and should not be committed.
+The run log (`runs.jsonl`) and the model caches stay in `~/Library/Application Support/QuickTransform/` and should not be committed.
 
 ## Status
 

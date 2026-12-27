@@ -80,14 +80,14 @@ struct OpenRouterResponseTests {
         }
     }
 
-    @Test(arguments: [("error_401", 401, ProviderError.invalidKey), ("error_402", 402, .outOfCredits), ("error_429", 429, .rateLimited)])
+    @Test(arguments: [("error_401", 401, ProviderError.invalidKey("OpenRouter")), ("error_402", 402, .outOfCredits), ("error_429", 429, .rateLimited)])
     func statusMapping(name: String, status: Int, expected: ProviderError) throws {
         #expect(throws: expected) { try OpenRouterAPI.parseChat(status: status, data: fixture(name)) }
         #expect(expected.errorDescription != nil)
     }
 
     @Test func pillMessagesMatchDesign() {
-        #expect(ProviderError.invalidKey.errorDescription == "Invalid OpenRouter key")
+        #expect(ProviderError.invalidKey("OpenRouter").errorDescription == "Invalid OpenRouter key")
         #expect(ProviderError.outOfCredits.errorDescription == "Out of credits")
         #expect(ProviderError.rateLimited.errorDescription == "Rate limited")
         #expect(ProviderError.timedOut(seconds: 60).errorDescription == "Timed out after 60 s")
@@ -138,6 +138,6 @@ struct OpenRouterResponseTests {
     @Test func keyInfo() throws {
         let info = try OpenRouterKeyInfo.parse(status: 200, data: fixture("key"))
         #expect(info.limit_remaining == 7.5)
-        #expect(throws: ProviderError.invalidKey) { try OpenRouterKeyInfo.parse(status: 401, data: fixture("error_401")) }
+        #expect(throws: ProviderError.invalidKey("OpenRouter")) { try OpenRouterKeyInfo.parse(status: 401, data: fixture("error_401")) }
     }
 }

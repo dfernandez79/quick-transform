@@ -36,13 +36,15 @@ let package = Package(
         // Phase 1 test harness. Runs inside a test VM only (see scripts/vm-test.sh).
         .executableTarget(
             name: "QTHarness",
-            dependencies: ["QuickTransformCore"],
+            dependencies: ["QuickTransformCore", "FakeServer"],
             swiftSettings: [.swiftLanguageMode(.v6)],
             linkerSettings: [.linkedFramework("ApplicationServices"), .linkedFramework("AppKit")]
         ),
+        // Stands in for a model's server in the unit tests and the harness.
+        .target(name: "FakeServer", swiftSettings: [.swiftLanguageMode(.v6)]),
         .testTarget(
             name: "QuickTransformCoreTests",
-            dependencies: ["QuickTransformCore"],
+            dependencies: ["QuickTransformCore", "FakeServer"],
             resources: [.copy("Fixtures")],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),

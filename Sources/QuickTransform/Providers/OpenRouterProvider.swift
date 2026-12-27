@@ -23,7 +23,7 @@ struct OpenRouterProvider: ModelProvider {
     }
 
     func run(_ request: ModelRequest) async throws -> ModelResult {
-        guard let key = apiKey() else { throw ProviderError.missingAPIKey }
+        guard let key = apiKey() else { throw ProviderError.missingAPIKey("OpenRouter") }
         switch request.resultKind {
         case .text:
             let urlRequest = try OpenRouterAPI.chatRequest(request, apiKey: key, supportsReasoning: supportsReasoning(request.model))
@@ -77,7 +77,7 @@ struct OpenRouterProvider: ModelProvider {
     private static func fetchModels(_ url: URL, apiKey: String?, session: URLSession) async throws -> [OpenRouterModel] {
         let (data, response) = try await session.data(for: OpenRouterAPI.getRequest(url, apiKey: apiKey))
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw OpenRouterAPI.mapError(status: status, message: "") }
+        guard (200..<300).contains(status) else { throw OpenRouterAPI.mapError(ServerError(status: status)) }
         return try OpenRouterCatalog.parse(data)
     }
 

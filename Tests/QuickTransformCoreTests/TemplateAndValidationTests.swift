@@ -94,40 +94,40 @@ struct ValidationTests {
     }
 
     @Test func validOnDeviceCommandHasNoIssues() {
-        #expect(CommandValidator.validate(cmd(.init(provider: .appleOnDevice)), hasOpenRouterKey: false).isEmpty)
+        #expect(CommandValidator.validate(cmd(.init(provider: .appleOnDevice)), missingKeys: [.openRouter]).isEmpty)
     }
 
     @Test func starterCommandsAreValid() {
         for c in StarterCommands.all {
-            #expect(CommandValidator.validate(c, hasOpenRouterKey: false).isEmpty, "\(c.name)")
+            #expect(CommandValidator.validate(c, missingKeys: [.openRouter]).isEmpty, "\(c.name)")
         }
     }
 
     @Test func unknownPlaceholderIsError() {
-        let issues = CommandValidator.validate(cmd(.init(provider: .appleOnDevice, prompt: "{{nope}}")), hasOpenRouterKey: true)
+        let issues = CommandValidator.validate(cmd(.init(provider: .appleOnDevice, prompt: "{{nope}}")), missingKeys: [])
         #expect(issues.contains(.unknownPlaceholder("nope")))
-        #expect(CommandValidator.validate(cmd(.init(provider: .appleOnDevice, prompt: "{{before:x}} {{before:3}}")), hasOpenRouterKey: true) == [.unknownPlaceholder("before:x")])
+        #expect(CommandValidator.validate(cmd(.init(provider: .appleOnDevice, prompt: "{{before:x}} {{before:3}}")), missingKeys: []) == [.unknownPlaceholder("before:x")])
     }
 
     @Test func imageRules() {
         let image = PromptAction(provider: .appleOnDevice, resultKind: .image)
-        let issues = CommandValidator.validate(cmd(image, output: .replace), hasOpenRouterKey: true)
+        let issues = CommandValidator.validate(cmd(image, output: .replace), missingKeys: [])
         #expect(issues == [.imageOnDevice])
         let c = cmd(PromptAction(provider: .openRouter, model: "m", resultKind: .image), output: .replace)
         #expect(c.effectiveOutput == .clipboard)
     }
 
     @Test func openRouterNeedsModelAndKey() {
-        let issues = CommandValidator.validate(cmd(.init(provider: .openRouter)), hasOpenRouterKey: false)
+        let issues = CommandValidator.validate(cmd(.init(provider: .openRouter)), missingKeys: [.openRouter])
         #expect(issues.contains(.missingModel))
-        #expect(issues.contains(.missingOpenRouterKey))
-        #expect(CommandValidator.validate(cmd(.init(provider: .openRouter, model: "x/y")), hasOpenRouterKey: true).isEmpty)
+        #expect(issues.contains(.missingKey(.openRouter)))
+        #expect(CommandValidator.validate(cmd(.init(provider: .openRouter, model: "x/y")), missingKeys: []).isEmpty)
     }
 
     @Test func emptyNameAndTimeout() {
         var c = cmd(.init(provider: .appleOnDevice), name: "  ")
         c.timeout = .seconds(0)
-        let issues = CommandValidator.validate(c, hasOpenRouterKey: true)
+        let issues = CommandValidator.validate(c, missingKeys: [])
         #expect(issues.contains(.emptyName))
         #expect(issues.contains(.invalidTimeout))
     }

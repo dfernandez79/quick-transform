@@ -5,7 +5,7 @@ public enum ValidationIssue: Equatable, Sendable, CustomStringConvertible {
     case unknownPlaceholder(String)
     case imageOnDevice
     case missingModel
-    case missingOpenRouterKey
+    case missingKey(ProviderID)
     case invalidTimeout
     /// The script uses something its switches don't allow.
     case permissionOff(Permission)
@@ -19,7 +19,7 @@ public enum ValidationIssue: Equatable, Sendable, CustomStringConvertible {
         case .unknownPlaceholder(let name): "Unknown placeholder {{\(name)}}."
         case .imageOnDevice: "The on-device model supports text only."
         case .missingModel: "Choose a model"
-        case .missingOpenRouterKey: "Add an OpenRouter key in Settings → Providers."
+        case .missingKey(let provider): "Add an \(provider.label) key in Settings → Providers."
         case .invalidTimeout: "Timeout must be between 1 and 600 seconds."
         case .permissionOff(let permission): "Requires “\(permission.label)”. Enable it in Behavior."
         case .unknownCommand(let name): "No command named “\(name)”."
@@ -29,7 +29,8 @@ public enum ValidationIssue: Equatable, Sendable, CustomStringConvertible {
 }
 
 public enum CommandValidator {
-    public static func validate(_ command: Command, hasOpenRouterKey: Bool, commandNames: Set<String>? = nil) -> [ValidationIssue] {
+    /// `missingKeys` are the providers that need a key and have none.
+    public static func validate(_ command: Command, missingKeys: Set<ProviderID>, commandNames: Set<String>? = nil) -> [ValidationIssue] {
         var issues: [ValidationIssue] = []
         if command.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             issues.append(.emptyName)
@@ -54,9 +55,9 @@ public enum CommandValidator {
             if prompt.resultKind == .image, prompt.provider == .appleOnDevice {
                 issues.append(.imageOnDevice)
             }
-            if prompt.provider == .openRouter {
+            if prompt.provider.hasModels {
                 if prompt.model.trimmingCharacters(in: .whitespaces).isEmpty { issues.append(.missingModel) }
-                if !hasOpenRouterKey { issues.append(.missingOpenRouterKey) }
+                if missingKeys.contains(prompt.provider) { issues.append(.missingKey(prompt.provider)) }
             }
         }
         return issues

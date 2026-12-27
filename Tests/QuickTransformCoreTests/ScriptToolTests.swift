@@ -196,13 +196,17 @@ struct ScriptFetchTests {
 @Suite("Arguments of tools")
 struct ScriptToolsTests {
     @Test func modelRequests() throws {
-        let (provider, request) = try ScriptTools.modelRequest([.object(["model": .string("a/b"), "prompt": .string("p"), "effort": .string("low"),
+        let (provider, request) = try ScriptTools.modelRequest([.object(["provider": .string("openRouter"), "model": .string("a/b"), "prompt": .string("p"), "effort": .string("low"),
                                                                          "temperature": .number(0.5), "maxOutputTokens": .number(10)])], kind: .text)
         #expect(provider == .openRouter)
         #expect(request == ModelRequest(model: "a/b", prompt: "p", effort: .low, temperature: 0.5, maxOutputTokens: 10))
-        #expect(try ScriptTools.modelRequest([.object(["prompt": .string("p")])], kind: .text).0 == .appleOnDevice)
+        #expect(try ScriptTools.modelRequest([.object(["prompt": .string("p"), "provider": .string("appleOnDevice")])], kind: .text).0 == .appleOnDevice)
+        #expect(try ScriptTools.modelRequest([.object(["prompt": .string("p"), "provider": .string("openAI"), "model": .string("m")])], kind: .image).0 == .openAI)
+        #expect { try ScriptTools.modelRequest([.object(["prompt": .string("p"), "model": .string("m")])], kind: .text) } throws: {
+            ($0 as? ScriptError)?.message == "tools.generateText needs a “provider”: appleOnDevice, openRouter, openAI."
+        }
         for (options, kind) in [([:], .text), (["prompt": .string("p"), "modle": .string("x")], .text), (["prompt": .number(1)], .text),
-                                (["prompt": .string("p"), "provider": .string("other")], .text), (["prompt": .string("p")], .image),
+                                (["prompt": .string("p"), "provider": .string("other")], .text), (["prompt": .string("p")], .image), (["prompt": .string("p"), "provider": .string("openAI")], .text),
                                 (["prompt": .string("p"), "provider": .string("openRouter")], .text),
                                 (["prompt": .string("p"), "model": .string("m"), "provider": .string("appleOnDevice")], .image)] as [([String: ScriptValue], ResultKind)] {
             #expect(throws: ScriptError.self) { try ScriptTools.modelRequest([.object(options)], kind: kind) }
@@ -239,7 +243,7 @@ struct ScriptToolsTests {
         let script = "export default (i, tools) => tools.runCommand('Fix', 'a') + tools.runCommand( \"Gone\", i.selection) // runCommand('no')"
         #expect(ScriptSyntax.commandNames(script) == ["Fix", "Gone"])
         let command = Command(name: "c", action: .script(ScriptAction(script: script, permissions: [.commands])))
-        #expect(CommandValidator.validate(command, hasOpenRouterKey: false, commandNames: ["Fix", "c"]) == [.unknownCommand("Gone")])
+        #expect(CommandValidator.validate(command, missingKeys: [.openRouter], commandNames: ["Fix", "c"]) == [.unknownCommand("Gone")])
     }
 
     /// A script can put the selected text in an error, and that isn't kept.
@@ -263,7 +267,7 @@ struct ScriptToolsTests {
         for script in [
             "(i, t) => t.command('secret', '')",
             "(i, t) => t.model({ secret: 1 })",
-            "(i, t) => t.model({ prompt: 'secret' })",
+            "(i, t) => t.model({ provider: 'appleOnDevice', prompt: 'secret' })",
             "(i, t) => t.fetch('https://secret.test')",
             "(i, t) => t.fetch('https://a.test', { headers: { secret: 1 } })",
             "() => ({ type: 'text/secret', data: '' })",
@@ -342,7 +346,7 @@ struct ScriptRecordTests {
 
     /// A prompt command fails with the error of its model.
     @Test func whatAModelSaidIsPrivate() {
-        for error in [ProviderError.modelError("secret"), .forbidden("secret"), .http(status: 500, message: "secret")] {
+        for error in [ProviderError.modelError("secret"), .forbidden(server: "s", "secret"), .http(status: 500, message: "secret")] {
             var record = RunRecord(commandID: UUID(), commandName: "c", fullText: true)
             record.fail(error)
             #expect(record.errorMessage == "secret")

@@ -2,13 +2,13 @@ import QuickTransformCore
 import SwiftUI
 
 enum OnboardingPage: Int, CaseIterable {
-    case welcome, accessibility, openRouterKey, tryIt
+    case welcome, accessibility, key, tryIt
 
     var title: String {
         switch self {
         case .welcome: "Welcome to Quick Transform"
         case .accessibility: "Allow Accessibility"
-        case .openRouterKey: "Add an OpenRouter Key"
+        case .key: "Add an API Key"
         case .tryIt: "Try it"
         }
     }
@@ -18,7 +18,7 @@ enum OnboardingPage: Int, CaseIterable {
         switch self {
         case .welcome: nil
         case .accessibility: "accessibility"
-        case .openRouterKey: "key"
+        case .key: "key"
         case .tryIt: "character.cursor.ibeam"
         }
     }
@@ -48,6 +48,10 @@ struct OnboardingView: View {
     let close: () -> Void
     @State private var key = ""
     @State private var keyError: String?
+    /// OpenRouter or OpenAI.
+    @State private var provider = ProviderID.openRouter
+    @State private var address = ""
+    @State private var saving = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -98,7 +102,7 @@ struct OnboardingView: View {
     private var iconSize: CGFloat {
         switch state.page {
         case .welcome: 128
-        case .accessibility, .openRouterKey: 52
+        case .accessibility, .key: 52
         case .tryIt: 36
         }
     }
@@ -111,8 +115,8 @@ struct OnboardingView: View {
             Text("Select text in any app, press a shortcut, and transform it on the fly.")
         case .accessibility:
             Text("Quick Transform uses macOS Accessibility to read selected text and paste the results. Nothing is monitored outside a run.")
-        case .openRouterKey:
-            Text("Optional. Starter commands run on-device with Apple Intelligence. Add a key for OpenRouter models.")
+        case .key:
+            Text("Optional. Starter commands run on-device with Apple Intelligence. Add a key to use models from OpenRouter or OpenAI.")
         case .tryIt:
             tryItExplanation
         }
@@ -122,7 +126,7 @@ struct OnboardingView: View {
         switch state.page {
         case .welcome: EmptyView()
         case .accessibility: accessibilityControls
-        case .openRouterKey: keyControls
+        case .key: keyControls
         case .tryIt: OnboardingTryIt()
         }
     }
@@ -145,22 +149,58 @@ struct OnboardingView: View {
     }
 
     @ViewBuilder private var keyControls: some View {
-        if model.hasOpenRouterKey {
-            doneLabel("Key saved")
-        } else {
-            VStack(spacing: 8) {
-                SecureField("OpenRouter key", text: $key, prompt: Text("sk-or-…"))
+        VStack(spacing: 12) {
+            Picker("Provider", selection: $provider) {
+                Text("OpenRouter").tag(ProviderID.openRouter)
+                Text("OpenAI").tag(ProviderID.openAI)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .onChange(of: provider) {
+                key = "" // never saved for the other provider
+                keyError = nil
+            }
+            if provider == .openAI {
+                LabeledContent("Base URL") {
+                    TextField("Base URL", text: $address, prompt: Text(OpenAIServer.openAI.url.absoluteString))
+                        .labelsHidden()
+                        .textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.leading)
+                        .onChange(of: address) { keyError = nil }
+                }
+                .frame(width: 320)
+                .onAppear { address = model.openAIServer.url.absoluteString }
+            }
+            if hasKey {
+                doneLabel("Key saved")
+            } else {
+                SecureField("\(provider.label) key", text: $key, prompt: Text(keyPrompt))
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.leading)
                     .frame(width: 320)
                     .onChange(of: key) { keyError = nil }
+            }
+            if keyError != nil || !hasKey {
                 Text(keyError ?? "Stored in Keychain. You can also add one later in Settings.")
                     .font(.callout)
                     .foregroundStyle(keyError == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .disabled(saving)
     }
+
+    private var hasNewAddress: Bool { provider == .openAI && address != model.openAIServer.url.absoluteString }
+
+    private var keyPrompt: String {
+        guard provider == .openAI else { return "sk-or-…" }
+        return (try? OpenAIServer(address))?.isOpenAI == false ? "Optional" : "sk-…"
+    }
+
+    /// For the address in the field.
+    private var hasKey: Bool { provider == .openAI ? model.hasOpenAIKey && !hasNewAddress : model.hasOpenRouterKey }
 
     @ViewBuilder private var tryItExplanation: some View {
         if let combo = model.store.commands.filter(\.enabled).compactMap(\.shortcut).first {
@@ -232,10 +272,10 @@ struct OnboardingView: View {
         case .accessibility:
             if model.accessibilityGranted { primary("Continue", action: advance) }
             else { Button("Not Now", action: advance) }
-        case .openRouterKey:
-            if model.hasOpenRouterKey { primary("Continue", action: advance) }
-            else if trimmedKey.isEmpty { Button("Not Now", action: advance) }
-            else { primary("Save and Continue", action: saveKey) }
+        case .key:
+            if hasNewAddress || !trimmedKey.isEmpty { primary("Save and Continue", action: saveKey).disabled(saving) }
+            else if !model.missingKeys.contains(provider) { primary("Continue", action: advance) }
+            else { Button("Not Now", action: advance) }
         case .tryIt:
             primary("Done", action: finish)
         }
@@ -252,13 +292,33 @@ struct OnboardingView: View {
     private var trimmedKey: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private func saveKey() {
-        model.saveOpenRouterKey(trimmedKey)
-        guard model.hasOpenRouterKey else {
+        guard provider == .openAI else {
+            model.saveOpenRouterKey(trimmedKey)
+            return finishSaving(saved: model.hasOpenRouterKey)
+        }
+        let server: OpenAIServer
+        do { server = try OpenAIServer(address) } catch {
+            keyError = error.localizedDescription
+            return
+        }
+        saving = true
+        Task {
+            // If it can't be checked it is saved as typed. The first run says what is wrong.
+            _ = await model.setOpenAIServer(server)
+            saving = false
+            address = model.openAIServer.url.absoluteString
+            if !trimmedKey.isEmpty { model.saveOpenAIKey(trimmedKey) }
+            finishSaving(saved: trimmedKey.isEmpty || model.hasOpenAIKey)
+        }
+    }
+
+    private func finishSaving(saved: Bool) {
+        guard saved else {
             keyError = "Couldn’t save the key to Keychain."
             return
         }
         key = ""
-        advance()
+        if state.page == .key { advance() }
     }
 
     private func advance() {

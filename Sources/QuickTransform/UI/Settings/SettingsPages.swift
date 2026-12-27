@@ -65,6 +65,8 @@ struct ProvidersPage: View {
                 }
             }
             GroupDivider()
+            OpenAISettings()
+            GroupDivider()
             LabeledContent("Apple Intelligence:") {
                 VStack(alignment: .leading) {
                     switch AppleFMProvider.availabilityReason() {
@@ -87,6 +89,110 @@ struct ProvidersPage: View {
             defer { verifying = false }
             do { keyInfo = try await OpenRouterProvider.verifyKey(key) }
             catch { verifyError = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription }
+        }
+    }
+}
+
+/// The base URL and its key (design §9.3).
+private struct OpenAISettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var address = ""
+    @State private var keyDraft = ""
+    @State private var busy = false
+    @State private var addressError: String?
+    @State private var verified: String?
+    @State private var verifyError: String?
+
+    private var server: OpenAIServer { model.openAIServer }
+
+    var body: some View {
+        LabeledContent("OpenAI base URL:") {
+            VStack(alignment: .leading) {
+                TextField("OpenAI base URL", text: $address, prompt: Text(OpenAIServer.openAI.url.absoluteString))
+                    .labelsHidden()
+                    .onSubmit { save(address) }
+                    .onChange(of: address) { addressError = nil }
+                HStack {
+                    Button("Save") { save(address) }.disabled(busy || address == server.url.absoluteString)
+                    if server != .openAI {
+                        Button("Reset to OpenAI") { save(OpenAIServer.openAI.url.absoluteString) }.disabled(busy)
+                    }
+                    if busy { ProgressView().controlSize(.small) }
+                }
+                if let addressError { Label(addressError, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                Hint("Also works with servers compatible with OpenAI, such as LiteLLM, Ollama, and LM Studio. Saved only on this Mac.")
+            }
+        }
+        .onAppear { address = server.url.absoluteString }
+        LabeledContent("OpenAI key:") {
+            VStack(alignment: .leading) {
+                if model.hasOpenAIKey {
+                    Text("Saved in Keychain")
+                } else {
+                    SecureField("OpenAI key", text: $keyDraft, prompt: Text(server.isOpenAI ? "sk-…" : "Optional")).labelsHidden()
+                }
+                HStack {
+                    if !model.hasOpenAIKey {
+                        Button("Save to Keychain") {
+                            model.saveOpenAIKey(keyDraft)
+                            guard model.hasOpenAIKey else { return verifyError = "Couldn’t save the key to Keychain." }
+                            keyDraft = ""
+                            verify()
+                        }
+                        .disabled(keyDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    if !model.missingKeys.contains(.openAI) { Button("Verify") { verify() } }
+                    if model.hasOpenAIKey {
+                        Button("Remove Key", role: .destructive) {
+                            model.saveOpenAIKey("")
+                            forgetResult()
+                        }
+                    }
+                }
+                .disabled(busy)
+                if let verified {
+                    Label { Text(verified) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+                }
+                if let verifyError { Label(verifyError, systemImage: "xmark.octagon.fill").foregroundStyle(.red) }
+                Hint("Text is sent to \(server.destination). Each base URL has its own key.")
+            }
+        }
+    }
+
+    private func forgetResult() {
+        verified = nil
+        verifyError = nil
+    }
+
+    private func save(_ text: String) {
+        guard !busy else { return }
+        do {
+            let typed = try OpenAIServer(text)
+            busy = true
+            Task {
+                let problem = await model.setOpenAIServer(typed)
+                address = server.url.absoluteString
+                busy = false
+                keyDraft = "" // it was for the address before
+                forgetResult()
+                await Task.yield() // the new text clears the error first
+                addressError = problem.map { "Saved, but not checked. \($0)" }
+            }
+        } catch {
+            addressError = error.localizedDescription
+        }
+    }
+
+    private func verify() {
+        busy = true
+        forgetResult()
+        let server = server
+        Task {
+            defer { busy = false }
+            do {
+                _ = try await OpenAIProvider(saved: server).models()
+                verified = "Connected to \(server.destination)"
+            } catch { verifyError = error.localizedDescription }
         }
     }
 }

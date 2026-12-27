@@ -532,7 +532,7 @@ A standard macOS settings window (AppKit's toolbar tab style): an icon per page,
 | **General** | Launch at login, pill position (small pictures of the screen, like Appearance in System Settings), permissions status with "Open System Settings" buttons, config file location ("Reveal in Finder"). |
 | **Providers** | OpenRouter key (Keychain), "Verify Key" button, credit balance (if the API exposes it), Apple Intelligence availability status. |
 | **Behavior** | Read and write method defaults, copy/paste timeouts, results. |
-| **Apps** | Per-app overrides. The built-in ones show only with "Show built-in overrides" on, unless they were changed. |
+| **Apps** | Per-app overrides. Yours come first. The built-in ones show only with "Show built-in overrides" on, unless they were changed. |
 
 ## 13. Testing strategy
 

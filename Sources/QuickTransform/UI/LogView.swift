@@ -67,19 +67,19 @@ private struct RecordDetail: View {
             Section("Target") {
                 row("App", record.targetBundleID ?? "—")
                 row("PID", record.targetPID.map(String.init) ?? "—")
-                row("Captured with", record.captureMethod?.rawValue ?? "—")
+                row("Captured with", record.captureMethod?.label ?? "—")
                 row("Input length", "\(record.inputLength) characters")
             }
             if let provider = record.provider {
                 Section("Provider") {
-                    row("Provider", provider.rawValue)
+                    row("Provider", provider.label)
                     if let m = record.model { row("Model", m) }
-                    if let e = record.effort { row("Effort", e.rawValue) }
+                    if let e = record.effort { row("Effort", e.label) }
                 }
             }
             Section("Output") {
-                row("Delivered by", record.outputMethod?.rawValue ?? "—")
-                row("Outcome", record.outcome?.rawValue ?? "—")
+                row("Delivered by", record.outputMethod?.label ?? "—")
+                row("Outcome", record.outcome?.label ?? "—")
                 if let n = record.outputLength { row("Output length", "\(n)") }
             }
             if let message = record.errorMessage {

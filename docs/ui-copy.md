@@ -406,7 +406,7 @@ The window title is the name of the tab.
 | Bottom center | — |
 | Accessibility: | State of the permission |
 | Reads and replaces selected text using ⌘C/⌘V. | Note |
-| Input Monitoring: | State of the permission |
+| Input monitoring: | State of the permission |
 | May be needed for chooser keyboard navigation. | Note |
 | Granted | — |
 | Not granted | — |
@@ -500,10 +500,11 @@ Window title: **Run Log**
 |---|---|
 | Succeeded, Failed, Cancelled, Running | Status |
 | {number} characters | Input length |
-| accessibility, copy, clipboard, selectAllCopy, nothing, drop | Captured with |
-| appleOnDevice, openRouter | Provider |
-| paste, axWrite, clipboard | Delivered by |
-| replaced, copied, copiedFallback | Outcome |
+| Accessibility, Copy (⌘C), Clipboard, Select All & Copy, None, Drag & Drop | Captured with |
+| Apple Intelligence, OpenRouter | Provider |
+| None, Minimal, Low, Medium, High, Extra High, Max | Effort |
+| Paste (⌘V), Accessibility write, Clipboard | Delivered by |
+| Replaced, Copied, Copied (fallback) | Outcome |
 
 Messages kept in the log instead of private ones:
 

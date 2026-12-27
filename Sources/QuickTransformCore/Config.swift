@@ -150,6 +150,13 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public func isBuiltIn(_ bundleID: String) -> Bool {
         Self.builtInOverrides[bundleID] != nil && appOverrides[bundleID] == Self.builtInOverrides[bundleID]
     }
+
+    /// The apps to list in Settings: the user's first, then the built-in ones.
+    /// A built-in override that was changed is the user's.
+    public func overriddenApps(includingBuiltIn: Bool) -> [String] {
+        let ids = appOverrides.keys.sorted()
+        return ids.filter { !isBuiltIn($0) } + (includingBuiltIn ? ids.filter(isBuiltIn) : [])
+    }
 }
 
 // MARK: - Config file

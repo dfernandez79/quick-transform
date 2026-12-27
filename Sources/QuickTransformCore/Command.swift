@@ -33,13 +33,21 @@ public enum EmptySelectionPolicy: String, Codable, Sendable, CaseIterable {
 public enum ProviderID: String, Codable, Sendable, CaseIterable {
     case appleOnDevice
     case openRouter
+
+    /// Its name in the run log.
+    public var label: String {
+        switch self {
+        case .appleOnDevice: "Apple Intelligence"
+        case .openRouter: "OpenRouter"
+        }
+    }
 }
 
 /// OpenRouter `reasoning.effort` levels, as listed in its reasoning-tokens guide.
 public enum ReasoningEffort: String, Codable, Sendable, CaseIterable {
     case none, minimal, low, medium, high, xhigh, max
 
-    /// Its name in the editor.
+    /// Its name in the editor and the run log.
     public var label: String { self == .xhigh ? "Extra High" : rawValue.capitalized }
 }
 

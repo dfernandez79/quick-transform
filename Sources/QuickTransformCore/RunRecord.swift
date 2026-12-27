@@ -9,12 +9,35 @@ public enum CaptureMethod: String, Codable, Sendable {
     case drop           // text dragged onto a command
     case retry          // re-run with previously captured input
     case test           // Settings "Test" button
+
+    /// Its name in the run log.
+    public var label: String {
+        switch self {
+        case .accessibility: "Accessibility"
+        case .copy: "Copy (⌘C)"
+        case .clipboard: "Clipboard"
+        case .selectAllCopy: "Select All & Copy"
+        case .nothing: "None"
+        case .drop: "Drag & Drop"
+        case .retry: "Retry"
+        case .test: "Test"
+        }
+    }
 }
 
 public enum WriteOutcomeMethod: String, Codable, Sendable {
     case paste
     case axWrite
     case clipboard
+
+    /// Its name in the run log.
+    public var label: String {
+        switch self {
+        case .paste: "Paste (⌘V)"
+        case .axWrite: "Accessibility write"
+        case .clipboard: "Clipboard"
+        }
+    }
 }
 
 /// One run, end to end (design §4.2).

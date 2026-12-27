@@ -139,11 +139,7 @@ struct AppsPage: View {
     @Environment(AppModel.self) private var model
     @State private var showBuiltIn = false
 
-    /// A built-in override that was changed is the user's, so it always shows.
-    private var shown: [String] {
-        let settings = model.store.fileSettings
-        return settings.appOverrides.keys.filter { showBuiltIn || !settings.isBuiltIn($0) }.sorted()
-    }
+    private var shown: [String] { model.store.fileSettings.overriddenApps(includingBuiltIn: showBuiltIn) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -258,7 +254,7 @@ struct GeneralPage: View {
                 Permissions.openAccessibilitySettings()
             }
             .padding(.bottom, 8)
-            PermissionRow(title: "Input Monitoring", granted: Permissions.canListenToEvents,
+            PermissionRow(title: "Input monitoring", granted: Permissions.canListenToEvents,
                           detail: "May be needed for chooser keyboard navigation.") {
                 Permissions.requestListenAccess()
                 Permissions.openInputMonitoringSettings()

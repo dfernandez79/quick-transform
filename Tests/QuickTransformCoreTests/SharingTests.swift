@@ -73,6 +73,18 @@ struct SharingTests {
         #expect(decoded.settings.isBuiltIn("com.googlecode.iterm2"))
     }
 
+    @Test func customOverridesAreListedFirst() {
+        var settings = AppSettings()
+        settings.appOverrides["zz.example.Editor"] = AppOverride(preferCopy: true)
+        settings.appOverrides["com.googlecode.iterm2"] = AppOverride() // a changed built-in
+        let custom = ["com.googlecode.iterm2", "zz.example.Editor"]
+        #expect(settings.overriddenApps(includingBuiltIn: false) == custom)
+        let all = settings.overriddenApps(includingBuiltIn: true)
+        #expect(Array(all.prefix(2)) == custom)
+        #expect(all.count == settings.appOverrides.count)
+        #expect(all.dropFirst(2).allSatisfy(settings.isBuiltIn))
+    }
+
     @Test func builtInsAndLocalStateInTheFileGetCleanedUp() throws {
         let old = """
         { "commands": [],

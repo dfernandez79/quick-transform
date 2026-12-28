@@ -316,6 +316,12 @@ enum Driver {
         return found
     }
 
+    /// Closes a window with its close button, whatever app is in front.
+    static func close(_ window: AXUIElement) {
+        if let button = attr(window, kAXCloseButtonAttribute) { perform((button as! AXUIElement)) }
+        pause(ms: 700)
+    }
+
     /// An element by role and by its title or description, once it is there.
     static func find(_ role: String, _ label: String, in root: AXUIElement, timeout: Double = 5) -> AXUIElement? {
         var found: AXUIElement?

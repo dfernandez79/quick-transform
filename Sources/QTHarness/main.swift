@@ -115,6 +115,8 @@ for t in targets where only == nil || only!.contains(t.name) {
     Driver.quit(t.bundleID)
 }
 if only == nil || only!.contains("chooser") {
+    _ = textEdit.prepare(fixtures) // warm-up, as above
+    Driver.pause(ms: 3000)
     for r in Cases.chooser(fixtures: fixtures, textEdit: textEdit) { record(r) }
     Driver.quit("com.apple.TextEdit")
 }

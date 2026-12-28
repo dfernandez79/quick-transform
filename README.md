@@ -1,59 +1,46 @@
 # Quick Transform
 
-Quick Transform is a macOS menu-bar app. Select text in any app and press a global shortcut. A command (an AI prompt or a script in JavaScript) runs on the selection while a small pill shows progress, and then the result either replaces the selection or goes to the clipboard. Several commands can share one shortcut: a numbered chooser appears, and `shortcut` then `2` runs the second command directly.
+Quick Transform is a macOS menu-bar app that lets you transform selected text with an LLM or JavaScript.
 
-See [docs/design.md](docs/design.md) and [docs/plan.md](docs/plan.md).
+While macOS Services and Shortcuts can do the same, they don’t perform as well in practice: global shortcuts stop working for no apparent reason, the Services menu option is sometimes unavailable, and shortcut execution provides no feedback.
 
-## Requirements
+Quick Transform solves those issues. By design, the app does one thing.
 
-- macOS 26 or later (Foundation Models), with Apple Intelligence enabled for the on-device model.
-- Full Xcode 26 or later for building. The Command Line Tools alone are not enough.
-- An OpenRouter or OpenAI API key (optional), or a server compatible with OpenAI such as LiteLLM, Ollama or LM Studio, for other models and image generation.
+## Configuration
 
-## Build and run
+You can configure the application and its commands in the UI.
 
-```sh
-export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-swift test                    # Core unit tests
-scripts/bundle.sh             # builds and signs build/Quick Transform.app
-open "build/Quick Transform.app"
-```
+However, all shareable configuration is stored in a JSON file. The file may be located at `~/Library/Application Support/QuickTransform/config.json` or `~/.config/quick-transform/config.json`. By design, the config files don’t store API keys, script permissions, or the OpenAI endpoint; these are stored in Keychain or in the local machine state outside the config file (so the file is shareable in a public dotfiles repository).
 
-On first launch the app asks for Accessibility access. It seeds `~/Library/Application Support/QuickTransform/config.json` with four on-device starter commands, all on `⌃⌥⇧⌘\`.
-
-`scripts/bundle.sh` signs with the Apple Development certificate set in the script, so the Accessibility grant survives rebuilds. To use another certificate, set `SIGN_IDENTITY=<sha1>`. Use `SIGN_IDENTITY=-` for ad-hoc signing, but then the Accessibility grant resets on every build.
-
-## Where it differs from the plan
-
-- **SwiftPM, not an Xcode project.** One `Package.swift` defines the `QuickTransformCore` library, the `QuickTransform` executable and the tests. `scripts/bundle.sh` assembles the `.app` with `LSUIElement` and a hardened-runtime signature. This avoids hand-maintaining a `.pbxproj`. You can still open `Package.swift` in Xcode.
-- **OpenRouter images use `POST /api/v1/images`.** The current OpenRouter image-generation guide documents that endpoint, not chat-completion `modalities` and `message.images`. The design (§9.2) predates this.
-- **Settings, Log and Onboarding are AppKit windows hosting SwiftUI**, not a SwiftUI `Settings` scene. That lets the error pill and the menu open them directly from an agent app.
-- **An AX empty selection is trusted, after one re-check.** When Accessibility explicitly reports an empty selection, the app asks again 150 ms later. If the selection is still empty, ⌘C is not tried. (The design falls back to ⌘C whenever AX returns nothing.) This stops editors like VS Code, which copy the whole line on ⌘C with nothing selected, from getting that line pasted in. The re-check covers Electron apps that briefly report "empty" while their AX tree catches up. When the rule fires, the run log says so.
-- **The attribution header is `X-OpenRouter-Title`** (with `X-Title` for backwards compatibility). `HTTP-Referer` is left out, because the app has no website to point at.
-
-## Config file
-
-The config file is plain JSON, and the app reloads it when it changes on disk. A minimal command:
+A minimal config file with one command:
 
 ```json
 {
   "commands": [
     {
       "name": "Shout",
-      "shortcut": { "keyCode": 42, "modifiers": ["control", "option", "shift", "command"], "key": "\\" },
-      "action": { "type": "prompt", "provider": "appleOnDevice", "prompt": "Rewrite in capitals:\n\n{{selection}}" }
+      "shortcut": {
+        "keyCode": 42,
+        "modifiers": ["control", "option", "shift", "command"],
+        "key": "\\"
+      },
+      "action": {
+        "type": "prompt",
+        "provider": "appleOnDevice",
+        "prompt": "Rewrite in capitals:\n\n{{selection}}"
+      }
     }
   ]
 }
 ```
 
-- **Placeholders:** `{{selection}}`, `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{date}}`, and `{{before:10}}` and `{{after:10}}` for that many lines around the selection. Only what the prompt has a placeholder for is sent.
-- **Optional:** `"temperature"` and `"maxOutputTokens"` can be set on the action. They are not in the app. If a model runs out of tokens before answering, raise `"maxOutputTokens"`.
-- **Secrets:** API keys are kept in the Keychain, never in this file.
+- **Placeholders:** `{{selection}}`, `{{app}}`, `{{window_title}}`, `{{url}}`, `{{clipboard}}`, `{{date}}`, and `{{before:10}}` and `{{after:10}}` for that many lines around the selection. Only placeholders present in the prompt are sent.
+- **Optional:** `"temperature"` and `"maxOutputTokens"` can be set on the action. They are not in the app. If a model runs out of tokens before answering, increase `"maxOutputTokens"`.
+- **Secrets:** API keys are stored in the Keychain.
 
-## Scripts
+### Scripts
 
-A command can be a script instead of a prompt. In **Edit Commands**, set **Transform with** to **JavaScript**. A script is a module whose default export gets the selection and returns the result:
+A command can be a script rather than a prompt. In **Edit Commands**, set **Transform with** to **JavaScript**. A script is a module whose default export receives the selection and returns the result:
 
 ```js
 export default function (input) {
@@ -63,21 +50,23 @@ export default function (input) {
 
 It can use more than the selection, but only what you turn on in **Behavior**. Everything there is off in a new script.
 
-| Switch | Gives the script |
-|---|---|
-| (always) | `input.selection`, and `input.date` in ISO 8601 |
-| App and window title | `input.app`, `input.windowTitle` |
-| Page URL | `input.url` |
-| Clipboard | `input.clipboard` |
-| Surrounding text | `input.before`, `input.after`, up to 4,000 characters each |
-| Use AI models | `tools.generateText({ provider, model, prompt })`, `tools.generateImage({ provider, model, prompt })`. The provider is `"appleOnDevice"` (text only, no `model`), `"openRouter"` or `"openAI"`. Also `effort`, `temperature` and `maxOutputTokens` |
-| Run other commands | `tools.runCommand("Name", text)` |
-| Network access | `tools.fetch(url, { method, headers, body })`, `https` only. You can limit it to some hosts |
-| Run shell commands | `tools.shell(command, { stdin, output })`, in your login shell and home folder |
+| Switch               | Gives the script                                                                                                                                                                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| (always)             | `input.selection`, and `input.date` in ISO 8601                                                                                                                                                                                                    |
+| App and window title | `input.app`, `input.windowTitle`                                                                                                                                                                                                                   |
+| Page URL             | `input.url`                                                                                                                                                                                                                                        |
+| Clipboard            | `input.clipboard`                                                                                                                                                                                                                                  |
+| Surrounding text     | `input.before`, `input.after`, up to 4,000 characters each                                                                                                                                                                                         |
+| Use AI models        | `tools.generateText({ provider, model, prompt })`, `tools.generateImage({ provider, model, prompt })`. The provider is `"appleOnDevice"` (text only, no `model`), `"openRouter"` or `"openAI"`. Also `effort`, `temperature` and `maxOutputTokens` |
+| Run other commands   | `tools.runCommand("Name", text)`                                                                                                                                                                                                                   |
+| Network access       | `tools.fetch(url, { method, headers, body })`, `https` only. You can limit it to some hosts                                                                                                                                                        |
+| Run shell commands   | `tools.shell(command, { stdin, output })`, in your login shell and home folder                                                                                                                                                                     |
 
-All tools return promises, so use `await`. `console.log` writes to the run's entry in the log. There are no imports, timers or `Intl`.
+All tools return promises, so use `await`. `console.log` writes to the run’s log entry. There are no imports, timers, or `Intl`.
 
-**What it returns.** A string replaces the selection, exactly as returned. `{ type, data }` goes to the clipboard, with any MIME type macOS knows and a string or bytes. A list of those puts the same thing on the clipboard in several formats.
+**Return value:** The function can return a plain string, an object, or an array of objects. A string replaces the selection exactly as returned. An object with the shape `{ type, data }` goes to the clipboard with any MIME type macOS knows, using a string or bytes. An array of those puts the same content on the clipboard in several formats.
+
+#### Examples
 
 **A diagram from a description.** With "Use AI models" and "Run shell commands" on, and [Mermaid's CLI](https://github.com/mermaid-js/mermaid-cli) installed (`npm install -g @mermaid-js/mermaid-cli`):
 
@@ -86,7 +75,7 @@ export default async function (input, tools) {
   const code = await tools.generateText({
     provider: "openRouter",
     model: "vendor/model",
-    prompt: "Write a Mermaid diagram for this text. Return only the code, without a fence.\n\n" + input.selection,
+    prompt: `Write a Mermaid diagram for this text. Return only the code, without a fence.\n\n${input.selection}`,
   });
   const png = await tools.shell("mmdc --input - --output - --outputFormat png", {
     stdin: code,
@@ -95,8 +84,6 @@ export default async function (input, tools) {
   return { type: "image/png", data: png.stdout };
 }
 ```
-
-Pass text to the shell through `stdin`, as here. Text placed inside the command could be run as code.
 
 **A Markdown link to the page**, with "Page URL" on:
 
@@ -127,24 +114,28 @@ In `config.json` a script is a list of lines (one string works too):
 
 The names for `permissions` are `app`, `url`, `clipboard`, `surroundingText`, `models`, `commands`, `network` and `shell`.
 
-## Sharing the config (dotfiles)
+---
 
-`config.json` holds only your commands and settings, so it is safe to commit to a public repository:
+## Development
 
-- **API keys** live in the macOS Keychain, never in the file.
-- **This Mac's state** stays out of the file: "Keep full text in the run log", and Pause Shortcuts and the read and write methods of the Debug menu (hold ⌥ while opening the menu bar icon), are stored in the app's local preferences.
-- **Script approvals** are kept on each Mac, so a script from your dotfiles asks once on every Mac.
-- **Built-in app overrides** (the terminals that only get clipboard output) are not written. Only overrides you add or change are.
+### Requirements
 
-**Where the file lives.** The app uses `~/.config/quick-transform/config.json` if it exists; otherwise it uses `~/Library/Application Support/QuickTransform/config.json`. The path may be a symlink into your dotfiles repository. Saves follow the link instead of replacing it, and edits to the target are picked up while the app runs. To move an existing config:
+- macOS 26 or later (Foundation Models), with Apple Intelligence enabled for the on-device model.
+- Full Xcode 26 or later for building. The Command Line Tools alone are insufficient.
+- An OpenRouter or OpenAI API key (optional), or a server compatible with OpenAI, such as LiteLLM, Ollama, or LM Studio, for other models and image generation.
+
+### Build and run
 
 ```sh
-mkdir -p ~/.config/quick-transform
-mv ~/Library/Application\ Support/QuickTransform/config.json ~/.config/quick-transform/
-# or: ln -s ~/dotfiles/quick-transform/config.json ~/.config/quick-transform/config.json
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+swift test                    # Core unit tests
+scripts/bundle.sh             # builds and signs build/Quick Transform.app
+open "build/Quick Transform.app"
 ```
 
-Then relaunch Quick Transform. It picks the location at launch.
+On first launch, the app requests Accessibility access. It seeds `~/Library/Application Support/QuickTransform/config.json` with starter commands.
+
+`scripts/bundle.sh` signs with the Apple Development certificate specified in the script, so the Accessibility grant persists across rebuilds. To use a different certificate, set `SIGN_IDENTITY=<sha1>`. Use `SIGN_IDENTITY=-` for ad hoc signing, but the Accessibility grant resets on every build.
 
 **Using a server compatible with OpenAI.** Set its base URL in **Settings → Providers**, for example `http://localhost:11434/v1` for Ollama. The app adds a missing `/v1` if the server answers there. The base URL applies to every OpenAI command and is saved only on this Mac, not in `config.json` ([why](docs/adr/0003-base-url-stays-on-the-mac.md)). Plain `http` works only for this Mac, `.local` names and IP addresses.
 
@@ -158,7 +149,3 @@ security add-generic-password -U -s app.quicktransform -a openrouter-api-key \
 `op read` is the 1Password CLI; use any secret source. Because the `security` tool created the item, macOS asks once whether Quick Transform may read it. Choose **Always Allow**.
 
 The run log (`runs.jsonl`) and the model caches stay in `~/Library/Application Support/QuickTransform/` and should not be committed.
-
-## Status
-
-The Core logic is unit tested (`swift test`). The app runs. In TextEdit, capture, paste-replace with a one-step undo, and clipboard restore all work. Safari page text correctly falls back to the clipboard, and the chooser's fast path works. An automated run in a Tart VM (`scripts/vm-test.sh`) passes for TextEdit, Notes, Safari, Chrome, VS Code, the read-only targets, the chooser and scripts. Phase 1's gate still needs Mail, Slack, Xcode and Pages by hand: see [docs/app-matrix.md](docs/app-matrix.md).

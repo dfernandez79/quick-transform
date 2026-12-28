@@ -52,6 +52,12 @@ struct TargetSnapshot {
         return pid == (NSWorkspace.shared.frontmostApplication?.processIdentifier ?? -1) ? el : nil
     }
 
+    /// Our own windows need no access.
+    var refusesAccess: Bool {
+        guard let appElement, pid != ProcessInfo.processInfo.processIdentifier else { return false }
+        return Permissions.isRefused(by: appElement)
+    }
+
     var isSecure: Bool {
         role == "AXSecureTextField" || subrole == (kAXSecureTextFieldSubrole as String)
     }

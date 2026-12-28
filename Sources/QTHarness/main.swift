@@ -20,7 +20,7 @@ func option(_ name: String) -> String? {
 let outDir = URL(fileURLWithPath: option("--out") ?? FileManager.default.temporaryDirectory.appendingPathComponent("qt-results").path)
 /// What `--only` takes besides target names. "paste-rich" is "paste" with only TextEdit.
 let groups: Set = ["chooser", "cancel", "scripts", "scripts-ui", "scripts-tools", "scripts-formats",
-                   "openai", "paste", "paste-rich", "snippets"]
+                   "openai", "paste", "paste-rich", "snippets", "own-window", "not-allowed"]
 /// Comma-separated target names and groups.
 let only = option("--only").map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
 
@@ -174,6 +174,20 @@ if only == nil || only!.contains("snippets") {
         }
         Driver.quit(t.bundleID)
     }
+}
+
+if only == nil || only!.contains("own-window") {
+    record(Cases.practiceText(read: .auto))
+    record(Cases.practiceText(read: .copy))
+}
+
+// Only when asked for: the usual VM allows every app.
+if only?.contains("not-allowed") == true {
+    let preview = targets.first { $0.name == "Preview (PDF)" }!
+    _ = preview.prepare(fixtures) // warm-up, as above
+    Driver.pause(ms: 3000)
+    record(Cases.notAllowed(preview, name: "Preview", fixtures: fixtures))
+    Driver.quit(preview.bundleID)
 }
 
 // Leave the guest with the default starter config.

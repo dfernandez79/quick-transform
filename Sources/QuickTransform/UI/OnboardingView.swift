@@ -132,20 +132,40 @@ struct OnboardingView: View {
     }
 
     @ViewBuilder private var accessibilityControls: some View {
-        if model.accessibilityGranted {
-            doneLabel("Access granted")
-        } else {
-            HStack(spacing: 10) {
-                Button("Open System Settings") {
-                    Permissions.requestAccessibility()
-                    Permissions.openAccessibilitySettings()
+        switch model.access {
+        case .allApps:
+            doneLabel(Permissions.canChooseApps ? "All apps allowed" : "Access granted")
+        case .someApps:
+            VStack(spacing: 10) {
+                doneLabel("The apps you chose are allowed")
+                Button("Add More Apps", action: Permissions.openSettings)
+            }
+        case .none:
+            VStack(spacing: 14) {
+                if Permissions.canChooseApps { chooseAppsSteps }
+                HStack(spacing: 10) {
+                    Button("Open System Settings") { Permissions.request() }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                    ProgressView().controlSize(.small)
+                    Text("Waiting for access…").foregroundStyle(.secondary)
                 }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                ProgressView().controlSize(.small)
-                Text("Waiting for access…").foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// macOS 27.3 shows no dialog of its own, only the settings.
+    private var chooseAppsSteps: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("1. Click **+** and pick Quick Transform.")
+            Text("2. Click **Choose Apps**, and add the apps where you write.")
+            Text("**Override System Protections** also works. It allows every app, after a longer warning.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 3)
+        }
+        .frame(width: 360, alignment: .leading)
     }
 
     @ViewBuilder private var keyControls: some View {

@@ -6,6 +6,8 @@ enum CaptureError: Error, LocalizedError, Equatable {
     case secureField
     case noTarget
     case clipboardEmpty
+    /// macOS doesn't let us use the app yet.
+    case notAllowed(app: String)
 
     var errorDescription: String? {
         switch self {
@@ -13,6 +15,7 @@ enum CaptureError: Error, LocalizedError, Equatable {
         case .secureField: "Password fields aren’t supported"
         case .noTarget: "No active app"
         case .clipboardEmpty: "No text selected or on clipboard"
+        case .notAllowed(let app): "Quick Transform can’t access \(app) yet"
         }
     }
 }
@@ -65,6 +68,8 @@ final class SelectionService {
     /// so the later "still the same target" check compares the right range.
     func captureSelected(_ target: inout TargetSnapshot, settings: AppSettings) async throws -> CapturedSelection? {
         lastSkippedCopy = false
+        // First: without access, every check below says that nothing is selected.
+        if target.refusesAccess { throw CaptureError.notAllowed(app: target.appName ?? "this app") }
         if target.isSecure { throw CaptureError.secureField }
         let method = settings.readMethod(for: target.bundleID)
         if method == .auto, let text = await axRead.read(target, settings: settings) {

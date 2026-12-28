@@ -11,6 +11,8 @@ enum PillState: Equatable {
     case error(String, recordID: UUID?)
     /// A script that this Mac hasn't approved.
     case needsApproval(String)
+    /// An app that macOS doesn't let us use yet.
+    case needsAccess(String)
 }
 
 @MainActor
@@ -32,6 +34,7 @@ final class PillModel {
     var onDismiss: () -> Void = {}
     var onLog: (UUID?) -> Void = { _ in }
     var onReview: () -> Void = {}
+    var onAllow: () -> Void = {}
     var onCopyLast: () -> Void = {}
     var onResize: () -> Void = {}
 }
@@ -121,6 +124,11 @@ final class PillController {
     func showNeedsApproval(_ message: String) {
         model.thumbnail = nil
         set(.needsApproval(message))
+    }
+
+    func showNeedsAccess(_ message: String) {
+        model.thumbnail = nil
+        set(.needsAccess(message))
     }
 
     /// The light fades in, then settles a bit dimmer while the error stays.
@@ -301,6 +309,7 @@ struct PillView: View {
         case .notice: 3
         case .error: 4
         case .needsApproval: 5
+        case .needsAccess: 6
         }
     }
 
@@ -434,16 +443,23 @@ struct PillView: View {
                 .fixedSize()
             }
         case .needsApproval(let message):
-            HStack(spacing: 8) {
-                Image(systemName: "hand.raised.fill").foregroundStyle(.orange).accessibilityHidden(true)
-                MessageText(message)
-                Group {
-                    Button("Review", action: model.onReview)
-                    Button("Dismiss", action: model.onDismiss)
-                }
-                .buttonStyle(PillButtonStyle())
-                .fixedSize()
+            blocked(message, button: "Review", action: model.onReview)
+        case .needsAccess(let message):
+            blocked(message, button: "Allow…", action: model.onAllow)
+        }
+    }
+
+    /// The user has to allow something before the command can run.
+    private func blocked(_ message: String, button: String, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "hand.raised.fill").foregroundStyle(.orange).accessibilityHidden(true)
+            MessageText(message)
+            Group {
+                Button(button, action: action)
+                Button("Dismiss", action: model.onDismiss)
             }
+            .buttonStyle(PillButtonStyle())
+            .fixedSize()
         }
     }
 }

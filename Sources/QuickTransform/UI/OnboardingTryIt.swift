@@ -34,7 +34,7 @@ struct OnboardingTryIt: View {
         guard model.accessibilityGranted else { return "Requires Accessibility access. Go back to grant it." }
         if model.local.shortcutsPaused { return "Shortcuts are paused. Hold ⌥, open the menu bar icon, and turn off Debug → Pause Shortcuts." }
         switch lastOutcome {
-        case .replaced: return "Replaced. It works the same way in other apps."
+        case .replaced: return "Replaced. It works the same way in \(model.access == .someApps ? "the apps you allowed" : "other apps")."
         case .copied, .copiedFallback: return "Copied to clipboard."
         case nil: return "Use Show Commands in the menu bar to see all commands."
         }

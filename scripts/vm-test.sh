@@ -7,7 +7,8 @@
 #   probe     one TextEdit replace, to check the setup (default: run)
 #   --window  show the VM window, to watch the run
 #   --keep    don't delete the clone afterwards
-#   --only    comma-separated target names, "chooser", "cancel", "scripts" or "scripts-ui"
+#   --only    comma-separated target names and groups, such as "TextEdit,chooser".
+#             A name the harness doesn't know fails the run and lists the valid ones.
 #   --no-build, --results: to split the matrix over two VMs at a time (the most
 #             macOS allows): build once, then give each run its own folder.
 # Results land in build/results/ (results.md, results.json, harness.log), or
@@ -64,5 +65,6 @@ cat "$LOG"
 if [[ "$MODE" == probe ]]; then
   grep -q '^PROBE PASS' "$LOG" || { echo "FAILED: probe did not pass." >&2; exit 1; }
 else
-  grep -qE '^Done: [0-9]+ passed, 0 failed, 0 setup failed' "$LOG" || { echo "FAILED: see the log above." >&2; exit 1; }
+  # At least one pass: a run that skipped everything tested nothing.
+  grep -qE '^Done: [1-9][0-9]* passed, 0 failed, 0 setup failed' "$LOG" || { echo "FAILED: see the log above." >&2; exit 1; }
 fi

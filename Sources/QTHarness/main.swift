@@ -18,8 +18,10 @@ func option(_ name: String) -> String? {
     return args[args.index(after: i)]
 }
 let outDir = URL(fileURLWithPath: option("--out") ?? FileManager.default.temporaryDirectory.appendingPathComponent("qt-results").path)
-/// Comma-separated target names, "chooser", "cancel", "scripts", "scripts-ui", "scripts-tools",
-/// "scripts-formats", "openai", "paste" or "paste-rich" (only TextEdit).
+/// What `--only` takes besides target names. "paste-rich" is "paste" with only TextEdit.
+let groups: Set = ["chooser", "cancel", "scripts", "scripts-ui", "scripts-tools", "scripts-formats",
+                   "openai", "paste", "paste-rich", "snippets"]
+/// Comma-separated target names and groups.
 let only = option("--only").map { Set($0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }) }
 
 func log(_ s: String) {
@@ -59,6 +61,15 @@ let fixtures: Fixtures
 do { fixtures = try Fixtures() } catch { log("PREFLIGHT FAILED: fixtures: \(error)"); exit(6) }
 let targets = Targets.all()
 let textEdit = targets.first { $0.name == "TextEdit" }!
+
+// A mistyped name would run nothing, which looks like success.
+if let only {
+    let unknown = only.subtracting(groups).subtracting(targets.map(\.name))
+    guard unknown.isEmpty, !only.isEmpty else {
+        log("PREFLIGHT FAILED: --only got a name that is missing or unknown (\(unknown.sorted().joined(separator: ", "))). It takes: \((targets.map(\.name) + groups.sorted()).joined(separator: ", ")).")
+        exit(2)
+    }
+}
 
 if command == "probe" {
     // One replace in TextEdit proves the whole chain: input reaches the GUI

@@ -141,6 +141,35 @@ On first launch, the app requests Accessibility access. It seeds `~/Library/Appl
 
 `scripts/bundle.sh` signs with the Apple Development certificate specified in the script, so the Accessibility grant persists across rebuilds. To use a different certificate, set `SIGN_IDENTITY=<sha1>`. Use `SIGN_IDENTITY=-` for ad hoc signing, but the Accessibility grant resets on every build.
 
+### Run the tests
+
+The unit tests cover the core logic. They need no VM, API keys or permissions:
+
+```sh
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+swift test                        # all of them
+swift test --filter ConfigTests   # one suite
+```
+
+A second set of tests drives the real app in TextEdit, Notes, Safari, Chrome, VS Code and others. It types and uses the clipboard, so it runs in a throwaway [Tart](https://tart.run) VM and never on your Mac. Set up the VM once:
+
+```sh
+scripts/vm-prepare.sh             # then follow the steps it prints, in the VM window
+scripts/vm-prepare.sh --done
+```
+
+Then run the tests:
+
+```sh
+scripts/vm-test.sh probe                    # one quick check of the setup
+scripts/vm-test.sh                          # everything
+scripts/vm-test.sh --only TextEdit,chooser  # only some; a wrong name lists the valid ones
+```
+
+The results go to `build/results/results.md`. The script fails if a test fails or if no test passed.
+
+### Keys and servers
+
 **Using a server compatible with OpenAI.** Set its base URL in **Settings → Providers**, for example `http://localhost:11434/v1` for Ollama. The app adds a missing `/v1` if the server answers there. The base URL applies to every OpenAI command and is saved only on this Mac, not in `config.json` ([why](docs/adr/0003-base-url-stays-on-the-mac.md)). Plain `http` works only for this Mac, `.local` names and IP addresses.
 
 **Setting the keys from a bootstrap script.** A key is a generic password with service `app.quicktransform`. The account is `openrouter-api-key` for OpenRouter, and `openai-api-key` followed by a space and the base URL for OpenAI, such as `openai-api-key https://api.openai.com/v1`. So a setup script can install it from your password manager:

@@ -29,7 +29,7 @@ Sign by the SHA-1 set in `scripts/bundle.sh`, never by certificate name: a revok
 
 `scripts/vm-test.sh` runs the app against real apps in a Tart VM. Its header lists the options.
 
-- `--only` takes the target names in `Sources/QTHarness/Targets.swift` and the groups listed in `Sources/QTHarness/main.swift`. An unknown name runs nothing and still exits 0, so check the number of passed cases.
+- `--only` takes the target names in `Sources/QTHarness/Targets.swift` and the groups listed in `Sources/QTHarness/main.swift`. An unknown name fails the run.
 - To split a run over two VMs (the most macOS allows), build once, then use `--no-build --results results-<name>`.
 - `scripts/vm-prepare.sh` creates the VM once and needs the user to grant Accessibility in its window. It has not been run end to end.
 

@@ -6,6 +6,17 @@ While macOS Services and Shortcuts can do the same, they don’t perform as well
 
 Quick Transform solves those issues. By design, the app does one thing.
 
+## Privacy and Security Settings
+
+**Quick Transform needs accessibility access to read the text you select in other apps and write the result back.** But right now, macOS has no narrower permission that covers only reading and replacing a selection.
+
+Since macOS 27.3, Apple has changed the permission process. It now involves more steps, and the “Allow all” option shows a scary dialog. The good part is that the scary dialog explains what’s happening: an app with accessibility access can do a lot. The problem is that app developers can’t describe granular permissions, so it grants access that Quick Transform doesn’t need.
+
+You grant access in **System Settings → Privacy & Security → System & App Protection Override**:
+
+- **Choose Apps** (recommended): access is limited to the apps you add. To add another later, press a shortcut in that app and click **Allow…**.
+- **Override System Protections**: allows all apps. macOS first shows a long warning about everything this access enables (as described earlier, Quick Transform doesn’t need all of that, but the choice is all or nothing).
+
 ## Configuration
 
 You can configure the application and its commands in the UI.
@@ -137,7 +148,7 @@ scripts/bundle.sh             # builds and signs build/Quick Transform.app
 open "build/Quick Transform.app"
 ```
 
-On first launch, the app requests Accessibility access. On macOS 27.3 or later, it is in Privacy & Security → System & App Protection Override. Pick **Choose Apps** and add the apps where you want to use it. You can add more later: press a shortcut in another app and click **Allow…**. It seeds `~/Library/Application Support/QuickTransform/config.json` with starter commands.
+On first launch, the app requests Accessibility access (see [Privacy and Security Settings](#privacy-and-security-settings)) and seeds `~/Library/Application Support/QuickTransform/config.json` with starter commands.
 
 `scripts/bundle.sh` signs with the Apple Development certificate specified in the script, so the Accessibility grant persists across rebuilds. To use a different certificate, set `SIGN_IDENTITY=<sha1>`. Use `SIGN_IDENTITY=-` for ad hoc signing, but the Accessibility grant resets on every build.
 
@@ -170,16 +181,22 @@ The results go to `build/results/results.md`. The script fails if a test fails o
 
 ### Release
 
-Tag the version, check that it builds, push the tag, and release it:
+On `main`, with its commits pushed, sign a tag for the version, check that it builds, push the tag, and release it:
 
 ```sh
-git tag v1.0.0
+git tag -s v1.0.0 -m "Quick Transform 1.0.0"
 scripts/release.sh v1.0.0 --dry-run   # only tests and builds
 git push origin v1.0.0
 scripts/release.sh v1.0.0
 ```
 
 The script tests, builds, signs and notarizes that tag, and creates a draft release on GitHub to review and publish. It needs a Developer ID certificate and the [GitHub CLI](https://cli.github.com); its header explains the one-time setup.
+
+Publishing locks the tag and the zip. To check that a download is the published one:
+
+```sh
+gh release verify-asset v1.0.0 Quick-Transform-1.0.0.zip --repo dfernandez79/quick-transform
+```
 
 ### Keys and servers
 

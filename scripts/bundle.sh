@@ -8,7 +8,7 @@
 #   SIGN_IDENTITY    codesign identity, by SHA-1 (default: the stable Apple
 #                    Development certificate, so the Accessibility grant
 #                    survives rebuilds; design §8.2). Use "-" for ad-hoc.
-#   APP_VERSION, APP_BUILD, SIGN_TIMESTAMP=1    set by scripts/release.sh
+#   APP_VERSION, APP_BUILD, APP_COMMIT, SIGN_TIMESTAMP=1    set by scripts/release.sh
 set -euo pipefail
 
 CONFIG="${1:-debug}"
@@ -27,6 +27,7 @@ cp "$BIN_DIR/QuickTransform" "$APP/Contents/MacOS/QuickTransform"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 [[ -z "${APP_VERSION:-}" ]] || plutil -replace CFBundleShortVersionString -string "$APP_VERSION" "$APP/Contents/Info.plist"
 [[ -z "${APP_BUILD:-}" ]] || plutil -replace CFBundleVersion -string "$APP_BUILD" "$APP/Contents/Info.plist"
+[[ -z "${APP_COMMIT:-}" ]] || plutil -insert QTSourceCommit -string "$APP_COMMIT" "$APP/Contents/Info.plist"
 # Both licenses ask for a copy to go with the app.
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
 cp "$ROOT/Sources/CQuickJS/LICENSE" "$APP/Contents/Resources/LICENSE-QuickJS-ng.txt"

@@ -66,22 +66,22 @@ final class OutputService {
                 if axWrite(text, target: target) {
                     return DeliveryResult(outcome: .replaced, method: .axWrite)
                 }
-                await paste(text, settings: settings)
+                await paste(text, to: target, settings: settings)
                 return DeliveryResult(outcome: .replaced, method: .paste)
             case .paste:
-                await paste(text, settings: settings)
+                await paste(text, to: target, settings: settings)
                 return DeliveryResult(outcome: .replaced, method: .paste)
             }
         }
     }
 
     /// Paste write: snapshot, write transient, ⌘V, restore after a delay.
-    private func paste(_ text: String, settings: AppSettings) async {
+    private func paste(_ text: String, to target: TargetSnapshot, settings: AppSettings) async {
         let pb = NSPasteboard.general
         let snapshot = PasteboardSnapshot.take(pb)
         let ours = Pasteboard.writeTransient(text, pb)
         await SyntheticKeys.waitForModifierRelease(timeoutMs: settings.modifierReleaseTimeoutMs)
-        SyntheticKeys.postCommand(.v)
+        SyntheticKeys.postCommand(.v, to: target.pid)
         try? await Task.sleep(for: .milliseconds(settings.pasteRestoreDelayMs))
         snapshot.restore(pb, onlyIfChangeCount: ours)
     }

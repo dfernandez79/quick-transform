@@ -45,7 +45,7 @@ struct CopyReadStrategy: TextReadStrategy {
         let snapshot = PasteboardSnapshot.take(pb)
         await SyntheticKeys.waitForModifierRelease(timeoutMs: settings.modifierReleaseTimeoutMs)
         let before = pb.changeCount
-        SyntheticKeys.postCommand(.c)
+        SyntheticKeys.postCommand(.c, to: target.pid)
         let changed = await Pasteboard.waitForChange(from: before, timeoutMs: settings.copyTimeout(for: target.bundleID), pb)
         let text = changed ? pb.string(forType: .string) : nil
         if changed { snapshot.restore(pb) }
@@ -132,7 +132,7 @@ final class SelectionService {
         case .selectAll:
             if target.isSecure { throw CaptureError.secureField }
             await SyntheticKeys.waitForModifierRelease(timeoutMs: settings.modifierReleaseTimeoutMs)
-            SyntheticKeys.postCommand(.a)
+            SyntheticKeys.postCommand(.a, to: target.pid)
             try? await Task.sleep(for: .milliseconds(60))
             target.selectedRange = target.refreshedRange()
             if settings.readMethod(for: target.bundleID) == .auto, let text = await axRead.read(target, settings: settings) {

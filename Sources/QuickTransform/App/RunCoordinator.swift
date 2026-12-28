@@ -43,6 +43,9 @@ final class RunCoordinator {
     @ObservationIgnored private var pendingNotice: String?
     /// The script that stopped the run because it needs approval.
     @ObservationIgnored private var waitingForApproval: UUID?
+    /// The app that stopped the run because macOS doesn't let us use it yet.
+    @ObservationIgnored private var waitingForAccess: (bundleID: String?, name: String)?
+    @ObservationIgnored private var accessTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var captureTask: Task<Void, Never>?
     @ObservationIgnored private var runTask: Task<Void, Never>?
@@ -64,6 +67,10 @@ final class RunCoordinator {
             guard let self, let id = self.waitingForApproval else { return }
             self.dismissError()
             self.onReview(id)
+        }
+        pill.model.onAllow = { [weak self] in
+            guard let app = self?.waitingForAccess else { return }
+            Permissions.request(for: app.bundleID)
         }
         pill.model.onLog = { [weak self] id in self?.onOpenLog(id) }
         pill.model.onCopyLast = { [weak self] in _ = self?.copyLastResult() }
@@ -105,6 +112,7 @@ final class RunCoordinator {
     }
 
     func dismissError() {
+        stopWaitingForAccess()
         apply(machine.handle(.dismiss))
         releaseInputs()
     }
@@ -153,6 +161,7 @@ final class RunCoordinator {
             }
         }
         waitingForApproval = nil
+        stopWaitingForAccess()
         group = commands
         command = commands.count == 1 ? commands[0] : nil
         captured = nil
@@ -234,8 +243,34 @@ final class RunCoordinator {
             rec.finishedAt = Date()
             record = rec
             runLog.upsert(rec)
+            if case CaptureError.notAllowed = error { waitForAccess() }
             apply(machine.handle(.captureFailed(message)))
         }
+    }
+
+    /// Says when the user allowed the app. It doesn't run the command: by then
+    /// they are in System Settings, and the selection may be another.
+    private func waitForAccess() {
+        guard let target else { return }
+        let app = (bundleID: target.bundleID, name: target.appName ?? "The app")
+        waitingForAccess = app
+        accessTask = Task { [weak self] in
+            // Then the pill stays, but nothing keeps waking the CPU.
+            for _ in 0..<300 {
+                try? await Task.sleep(for: .seconds(1), tolerance: .milliseconds(200))
+                guard !Task.isCancelled else { return }
+                guard Permissions.isAllowed(app.bundleID) else { continue }
+                self?.dismissError()
+                self?.pill.showNotice("\(app.name) is allowed. Press the shortcut again.")
+                return
+            }
+        }
+    }
+
+    private func stopWaitingForAccess() {
+        accessTask?.cancel()
+        accessTask = nil
+        waitingForAccess = nil
     }
 
     // MARK: Chooser
@@ -307,7 +342,8 @@ final class RunCoordinator {
                 case .copiedFallback: pill.showNotice(pendingNotice ?? "Copied to clipboard.")
                 }
             case .showError(let message):
-                if waitingForApproval != nil { pill.showNeedsApproval(message) } else { pill.showError(message, recordID: record?.id) }
+                if waitingForAccess != nil { pill.showNeedsAccess(message) }
+                else if waitingForApproval != nil { pill.showNeedsApproval(message) } else { pill.showError(message, recordID: record?.id) }
             case .hidePill: pill.hide()
             case .pulseBusy: pill.pulseBusy()
             }

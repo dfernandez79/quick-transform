@@ -73,6 +73,8 @@ The pill is a small floating Liquid Glass capsule, by default at the top-center 
 | Notice | ⓘ · e.g. "Focus changed. Copied to clipboard." | Fades out after about 4 s. Hovering keeps it visible. |
 | Error | ⚠ · short message · **Log** · **Retry** · **Dismiss** | Stays until the user dismisses it. Esc does not dismiss it, because the pill never takes focus. |
 
+| Not allowed | ✋ · "Quick Transform can’t access Notes yet" · **Allow…** · **Dismiss** | Allow… opens System Settings. When the user allows the app, a notice says to press the shortcut again (§8.1). |
+
 Errors have a soft red light at the edges that fades in and then dims. From one state to the next, the pill changes size smoothly while the messages cross-fade. With Reduce Motion on, both changes are instant.
 
 Long messages wrap, up to four lines. The tooltip and the log have the whole message.
@@ -180,6 +182,7 @@ This is the hardest part, and the main reason the app exists. Each way of readin
 
 ### 5.1 Capture (read)
 
+0. **Stop if macOS doesn't let us use the app** (§8.1). Every later step would only say that nothing is selected.
 1. **Snapshot the target** when the shortcut fires:
    - frontmost app (`NSWorkspace.frontmostApplication`: pid and bundle id)
    - focused element (`AXUIElementCreateSystemWide` → `kAXFocusedUIElementAttribute`)
@@ -409,8 +412,15 @@ export default async function (input, tools) {
 
 | Permission | Why | When it is requested |
 |---|---|---|
-| Accessibility | Read and write the selection over AX, post synthetic ⌘C/⌘V | Onboarding. A page of the first-run wizard calls `AXIsProcessTrustedWithOptions` and polls until access is granted. It can be skipped; **Grant Accessibility Access…** in the menu opens it again. |
+| Accessibility | Read and write the selection over AX, post synthetic ⌘C/⌘V | Onboarding. A page of the first-run wizard opens System Settings and polls until access is granted. It can be skipped; **Grant Accessibility Access…** in the menu opens it again. From macOS 27.3, also the first time a shortcut is used in an app that isn't allowed. |
 | Network (outgoing) | OpenRouter, OpenAI or a compatible server, and scripts that ask for it | Implicit (the app is not sandboxed). macOS may ask before the app reaches a server on the local network. |
+
+**Access to only some apps.** From macOS 27.3 the user can allow all apps ("Override System Protections", with a long warning) or choose them. The app works with either and recommends choosing ([ADR 4](adr/0004-work-with-access-to-chosen-apps.md)).
+
+- `AXIsProcessTrusted()` is true with a single app allowed. `kAXTrustedCheckOptionTargetBundleIdentifier` tells about one app, or about all of them. There is no way to list the allowed ones.
+- At the start of a run the app tries to use the target, and stops on `kAXErrorAPIDisabled`. It doesn't only check: with "Ask First", macOS asks the user when something tries.
+- **Allow…** asks for that app and opens System Settings. macOS shows no dialog for this. While the pill is up, the app checks every second, for up to 5 minutes, and then says to press the shortcut again. It doesn't run the command by itself, because the selection may be another by then. No restart is needed.
+- Its own windows need no access to be read, but macOS drops keys the app posts to itself. There it calls Copy, Paste and Select All directly.
 
 ### 8.2 Distribution
 

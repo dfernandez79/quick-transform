@@ -114,7 +114,9 @@ final class AppModel {
     private let openAICatalog: ModelCatalog
     let windows = WindowManager()
 
-    var accessibilityGranted = Permissions.accessibilityGranted
+    private(set) var access = Permissions.access
+    /// To at least one app.
+    var accessibilityGranted: Bool { access != .none }
     var hasOpenRouterKey = Keychain.hasOpenRouterKey
     /// For the current base URL.
     private(set) var hasOpenAIKey: Bool
@@ -236,8 +238,8 @@ final class AppModel {
     }
 
     func refreshPermissions() {
-        let granted = Permissions.accessibilityGranted
-        if granted != accessibilityGranted { accessibilityGranted = granted }
+        let now = Permissions.access
+        if now != access { access = now }
     }
 
     /// Often while the user is granting access, and rarely after that, to not wake

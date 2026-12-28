@@ -10,11 +10,26 @@ enum SyntheticKeys {
         case a = 0
         case c = 8
         case v = 9
+
+        var action: Selector {
+            switch self {
+            case .a: #selector(NSText.selectAll(_:))
+            case .c: #selector(NSText.copy(_:))
+            case .v: #selector(NSText.paste(_:))
+            }
+        }
     }
 
     /// Posts to the app's process, not system-wide: with access to only some
     /// apps, macOS 27.3 silently drops events posted at the HID level (design §5.1).
+    ///
+    /// Our own windows get the action instead: with that access, macOS also drops
+    /// what the app posts to itself.
     static func postCommand(_ key: Key, to pid: pid_t) {
+        if pid == ProcessInfo.processInfo.processIdentifier {
+            NSApp.sendAction(key.action, to: nil, from: nil)
+            return
+        }
         // Explicit flags: only ⌘, never the user's held ⌃⌥⇧ (design §5.1 step 3.2).
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: key.rawValue, keyDown: down) else { continue }

@@ -279,6 +279,82 @@ enum Cases {
         return r
     }
 
+    /// The welcome window's practice text: the app reads and changes its own window.
+    static func practiceText(read: ReadMethod) -> CaseResult {
+        var r = CaseResult(target: "Welcome window", test: "practice text, \(read == .copy ? "⌘C read" : "default read")", status: .setupFailed, detail: "")
+        do { try HarnessConfig.install(read: read, write: .paste) } catch { r.detail = "config: \(error)"; return r }
+        guard Driver.chooseMenuItem("Show Welcome Window…", holdingOption: true),
+              let window = Driver.appWindow("Welcome to Quick Transform") else { r.detail = "no welcome window"; return r }
+        defer { Driver.close(window) }
+        // Welcome, Accessibility, key, practice: "Not Now" where nothing is set.
+        for _ in 0..<3 {
+            guard let next = ["Get Started", "Continue", "Not Now"].lazy.compactMap({ Driver.find(kAXButtonRole, $0, in: window, timeout: 0.5) }).first
+            else { r.detail = "no button to go on"; return r }
+            Driver.perform(next)
+            Driver.pause(ms: 900)
+        }
+        guard let field = Driver.find(kAXTextAreaRole, "Practice text", in: window), let point = Driver.center(field) else { r.detail = "no practice text"; return r }
+        Driver.click(point) // brings the window to the front
+        Driver.cmd(.a)
+        let before = Driver.string(field, kAXValueAttribute) ?? ""
+        let w = RunWatcher()
+        fireSingle()
+        guard let rec = w.newRecord(timeout: 15) else { r.status = .fail; r.detail = "no run record within 15 s"; return r }
+        annotate(&r, rec)
+        Driver.pause(ms: 700)
+        let after = Driver.string(field, kAXValueAttribute) ?? ""
+        r.status = !before.isEmpty && after == before.uppercased() && rec.outcome == .replaced ? .pass : .fail
+        r.detail = rec.errorMessage ?? "\"\(before.prefix(20))…\" became \"\(after.prefix(20))…\""
+        return r
+    }
+
+    /// An app the user hasn't allowed (macOS 27.3). Needs a VM where Quick Transform
+    /// has access to some apps and not to `t`.
+    static func notAllowed(_ t: Target, name: String, fixtures: Fixtures) -> CaseResult {
+        var r = CaseResult(target: t.name, test: "app that isn't allowed", status: .setupFailed, detail: "")
+        do { try HarnessConfig.install(read: .auto, write: .paste) } catch { r.detail = "config: \(error)"; return r }
+        if let why = t.prepare(fixtures) { r.detail = why; return r }
+        guard let selected = t.selectContent(), !selected.isEmpty else { r.detail = "could not select any text"; return r }
+        Driver.setClipboard(sentinel)
+        var notes: [String] = [], ok = true
+        func check(_ good: Bool, _ note: String) { ok = ok && good; notes.append((good ? "" : "WRONG: ") + note) }
+
+        for (label, fire) in [("command", fireSingle), ("chooser", fireGroup)] {
+            let w = RunWatcher()
+            fire()
+            guard let rec = w.newRecord(timeout: 15) else { r.status = .fail; r.detail = "\(label): no run record within 15 s"; return r }
+            if rec.outcome != nil { r.detail = "Quick Transform is allowed in \(name). Use a VM where it isn't."; return r }
+            check(rec.errorMessage == "Quick Transform can’t access \(name) yet", "\(label): \(rec.errorMessage ?? "no error")")
+            check(Diag.chooserFrame() == nil, "no chooser")
+            Driver.pause(ms: 1000) // the pill grows
+        }
+        check(Driver.clipboard == sentinel, "clipboard untouched")
+        let buttons = Driver.pillButtons()
+        check(buttons.map(\.label) == ["Allow…", "Dismiss"], "buttons \(buttons.map(\.label))")
+        if let allow = buttons.first {
+            Driver.click(allow.point)
+            let settings = "com.apple.systempreferences", clicked = Date()
+            func seconds() -> String { String(format: "%.1f s", Date().timeIntervalSince(clicked)) }
+            let runs = Driver.wait(20) { !NSRunningApplication.runningApplications(withBundleIdentifier: settings).isEmpty }
+            let started = seconds()
+            let front = runs && Driver.wait(10) {
+                // Without the run loop, NSWorkspace keeps saying which app was in front before.
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                return Driver.frontmostBundleID == settings
+            }
+            check(front, "Allow… opens System Settings: running \(runs) (\(started)), in front \(front) (\(seconds())), front app \(Driver.frontmostBundleID ?? "none")")
+        }
+        if let dismiss = Driver.pillButtons().last {
+            Driver.click(dismiss.point)
+            Driver.pause(ms: 500)
+        }
+        check(Driver.pillButtons().isEmpty, "Dismiss closes it")
+        Driver.quit("com.apple.systempreferences")
+        r.detail = notes.joined(separator: "; ")
+        r.status = ok ? .pass : .fail
+        return r
+    }
+
     /// The Debug menu shows only with ⌥, and opens the welcome window.
     static func debugMenu() -> CaseResult {
         var r = CaseResult(target: "Menu bar", test: "Debug menu only with ⌥", status: .fail, detail: "")

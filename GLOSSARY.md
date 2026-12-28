@@ -39,6 +39,10 @@ commands, the network, or the shell. _Avoid_: Capability, API
 It is part of the command, so it travels when the command is shared. _Avoid_:
 Capability, approval
 
+**Access**: What macOS lets Quick Transform do in another app: read the selection
+and write the result. The user gives it for all apps or for chosen ones. _Avoid_:
+Permission
+
 **Approval**: The user's consent, on one Mac, for a script to run with its
 permissions and its "When nothing is selected" setting. It never travels with the command. _Avoid_: Permission, trust
 

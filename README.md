@@ -125,7 +125,7 @@ The names for `permissions` are `app`, `url`, `clipboard`, `surroundingText`, `m
 ### Requirements
 
 - macOS 26 or later (Foundation Models), with Apple Intelligence enabled for the on-device model.
-- Full Xcode 26 or later for building. The Command Line Tools alone are insufficient.
+- Full Xcode 27.3 or later for building. The Command Line Tools alone are insufficient.
 - An OpenRouter or OpenAI API key (optional), or a server compatible with OpenAI, such as LiteLLM, Ollama, or LM Studio, for other models and image generation.
 
 ### Build and run
@@ -137,7 +137,7 @@ scripts/bundle.sh             # builds and signs build/Quick Transform.app
 open "build/Quick Transform.app"
 ```
 
-On first launch, the app requests Accessibility access. It seeds `~/Library/Application Support/QuickTransform/config.json` with starter commands.
+On first launch, the app requests Accessibility access. On macOS 27.3 or later, it is in Privacy & Security → System & App Protection Override. Pick **Choose Apps** and add the apps where you want to use it. You can add more later: press a shortcut in another app and click **Allow…**. It seeds `~/Library/Application Support/QuickTransform/config.json` with starter commands.
 
 `scripts/bundle.sh` signs with the Apple Development certificate specified in the script, so the Accessibility grant persists across rebuilds. To use a different certificate, set `SIGN_IDENTITY=<sha1>`. Use `SIGN_IDENTITY=-` for ad hoc signing, but the Accessibility grant resets on every build.
 

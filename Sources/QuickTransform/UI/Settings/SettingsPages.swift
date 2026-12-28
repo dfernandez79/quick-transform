@@ -354,11 +354,7 @@ struct GeneralPage: View {
                     set: { position in model.store.update { $0.settings.pillPosition = position } }))
             }
             GroupDivider()
-            PermissionRow(title: "Accessibility", granted: model.accessibilityGranted,
-                          detail: "Reads and replaces selected text using ⌘C/⌘V.") {
-                Permissions.requestAccessibility()
-                Permissions.openAccessibilitySettings()
-            }
+            AccessRow(access: model.access)
             GroupDivider()
             LabeledContent("Config file:") {
                 VStack(alignment: .leading) {
@@ -380,22 +376,33 @@ struct GeneralPage: View {
     }
 }
 
-private struct PermissionRow: View {
-    let title: String
-    let granted: Bool
-    let detail: String
-    let action: () -> Void
+private struct AccessRow: View {
+    let access: Permissions.Access
 
     var body: some View {
-        LabeledContent("\(title):") {
+        LabeledContent("Accessibility:") {
             VStack(alignment: .leading) {
-                Label { Text(granted ? "Granted" : "Not granted") } icon: {
-                    Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .foregroundStyle(granted ? .green : .orange)
+                Label { Text(status) } icon: {
+                    Image(systemName: access == .none ? "exclamationmark.circle.fill" : "checkmark.circle.fill")
+                        .foregroundStyle(access == .none ? .orange : .green)
                 }
-                if !granted { Button("Open System Settings", action: action) }
-                Hint(detail)
+                switch access {
+                case .none: Button("Open System Settings") { Permissions.request() }
+                case .someApps: Button("Open System Settings", action: Permissions.openSettings)
+                case .allApps: EmptyView()
+                }
+                Hint(access == .someApps
+                    ? "To use Quick Transform in another app, press a shortcut there and click Allow."
+                    : "Reads and replaces selected text using ⌘C/⌘V.")
             }
+        }
+    }
+
+    private var status: String {
+        switch access {
+        case .none: "Not granted"
+        case .someApps: "Only the apps you chose"
+        case .allApps: Permissions.canChooseApps ? "All apps" : "Granted"
         }
     }
 }

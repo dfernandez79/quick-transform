@@ -181,16 +181,22 @@ The results go to `build/results/results.md`. The script fails if a test fails o
 
 ### Release
 
-Tag the version, check that it builds, push the tag, and release it:
+On `main`, with its commits pushed, sign a tag for the version, check that it builds, push the tag, and release it:
 
 ```sh
-git tag v1.0.0
+git tag -s v1.0.0 -m "Quick Transform 1.0.0"
 scripts/release.sh v1.0.0 --dry-run   # only tests and builds
 git push origin v1.0.0
 scripts/release.sh v1.0.0
 ```
 
 The script tests, builds, signs and notarizes that tag, and creates a draft release on GitHub to review and publish. It needs a Developer ID certificate and the [GitHub CLI](https://cli.github.com); its header explains the one-time setup.
+
+Publishing locks the tag and the zip. To check that a download is the published one:
+
+```sh
+gh release verify-asset v1.0.0 Quick-Transform-1.0.0.zip --repo dfernandez79/quick-transform
+```
 
 ### Keys and servers
 

@@ -3,10 +3,10 @@ import ApplicationServices
 import Foundation
 import QuickTransformCore
 
-// Quick Transform Phase 1 harness.
+// Quick Transform test harness.
 //
 //   QTHarness probe --out <dir>     checks the environment (VM, permissions, hotkey)
-//   QTHarness run   --out <dir>     runs the app matrix and writes results.json / results.md
+//   QTHarness run   --out <dir>     runs the tests and writes results.json / results.md
 //
 // It overwrites Quick Transform's config.json and posts real keystrokes, so it
 // refuses to run outside a VM unless --allow-host is given.

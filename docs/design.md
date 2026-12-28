@@ -1,6 +1,6 @@
-# Quick Transform: design document
+# Quick Transform: design
 
-Status: draft · Date: 2026-11-15
+How the app works, and why. Code comments cite these sections as "design §N". Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 ## 1. Summary
 
@@ -20,7 +20,7 @@ Commands are triggered by global shortcuts. Several commands can share one short
 
 - Run a command on the current selection from a global shortcut, with no mouse needed.
 - Let several commands share one shortcut, with a keyboard-driven chooser and `shortcut` + `N` direct selection.
-- Support AI prompt commands with a choice of provider (Apple Foundation Models on device, or OpenRouter), model, reasoning effort, and context.
+- Support AI prompt commands with a choice of provider (Apple Foundation Models on device, OpenRouter, or OpenAI and compatible servers), model, reasoning effort, and context.
 - Support commands written in JavaScript, which can combine AI models, other commands, the network and the shell (§7.3).
 - Show visible, non-intrusive feedback while a command runs. Errors stay on screen until the user dismisses them, and the user can open the log from them.
 - Output either replaces the selection or goes to the clipboard. Image output is supported through the clipboard.
@@ -86,8 +86,8 @@ The menu-bar icon reflects the current state: idle, or running with an activity 
 - Show Commands, which opens the commands panel (§3.5).
 - Edit Commands… (§3.6).
 - Settings…
-- Copy last result.
-- Recent runs, which opens the log.
+- Copy Last Result.
+- Recent Runs…, which opens the log.
 - Debug, with a switch that pauses the shortcuts, read and write overrides for this Mac, a fake provider, and the welcome window. It only appears when the menu is opened with `⌥` held, in release builds too.
 - Quit
 
@@ -110,31 +110,24 @@ A regular window: the same grouped list, in a sidebar that can be collapsed, bes
 The editor shows what identifies the command at the top, and the rest in two tabs:
 
 - **Top.** The command's name is the only visible title: the window hides its own. Clicking it turns it into a text field. Beside it is the Enabled switch, and below it the shortcut.
-- **Transformation.** One menu chooses what does the work: Apple on device, OpenRouter, or JavaScript.
-  - For an AI model: the model and reasoning effort (OpenRouter only), then the prompt. Below it are a note that says if the text leaves the Mac, and a menu that inserts placeholders at the cursor. **Browse…** opens the model list, with a search field, a refresh button, and how many models there are and when they were updated.
+- **Transformation.** One menu chooses what does the work: Apple on device, OpenRouter, OpenAI, or JavaScript.
+  - For an AI model: the model and reasoning effort (not for Apple), then the prompt. Below it are a note that says if the text leaves the Mac, and a menu that inserts placeholders at the cursor. **Browse…** opens the model list, with a search field, a refresh button, and how many models there are and when they were updated.
   - For JavaScript: a monospaced editor with syntax colors. Errors show their line number. A line below it lists what the script can use.
 - **Behavior.** Where the result goes, what to do when nothing is selected, and the timeout. Prompts add text or image, and the clean-up options. Scripts add a switch for each permission (§7.3).
 
-A tab with a problem gets an orange dot, because the problem may be out of sight. A missing OpenRouter model or key gets no dot; the Transformation tab explains it. A script that names something its switches don't allow gets one too. There is no Test area: to try a command, select text in any app and run it. Temperature and the output token limit can only be set in `config.json`.
+A tab with a problem gets an orange dot, because the problem may be out of sight. A missing model or key gets no dot; the Transformation tab explains it. A script that names something its switches don't allow gets one too. There is no Test area: to try a command, select text in any app and run it. Temperature and the output token limit can only be set in `config.json`.
 
 ## 4. Architecture
 
 ```
-┌──────────────────────────── App (SwiftUI + AppKit, LSUIElement) ───────────────────────────┐
-│                                                                                              │
-│  HotkeyService ──► TriggerCoordinator ──► ChooserPanel (if >1 command)                      │
-│        (Carbon)          │                      ▲  KeyInterceptor (CGEventTap, only while open)│
-│                          ▼                                                                    │
-│                 SelectionService ── capture ──► RunCoordinator ──► CommandRunner             │
-│                 (AX read · ⌘C fallback)            │    │              ├─ PromptRunner        │
-│                          ▲                         │    │              │    ├─ AppleFMProvider│
-│                          │ replace                 │    │              │    └─ OpenRouterProvider
-│                          └──── OutputService ◄─────┘    │              └─ ScriptRunner        │
-│                                (⌘V / AX write /         ▼                                     │
-│                                 clipboard)          PillController (NSPanel)                  │
-│                                                         RunLog                                │
-│  ConfigStore (JSON) · KeychainStore · PermissionsService · SettingsWindow                     │
-└──────────────────────────────────────────────────────────────────────────────────────────────┘
+HotkeyService (Carbon) ──► RunCoordinator ──► Chooser (if several commands share the shortcut)
+                                │                 ▲ KeyInterceptor (event tap, only while choosing)
+                                ├──► SelectionService    reads the selection: AX, then ⌘C
+                                ├──► ContextCollector    only what the command asks for
+                                ├──► CommandRunner       a prompt (through a provider) or a script
+                                ├──► OutputService       ⌘V, AX write or the clipboard
+                                ├──► PillController      feedback
+                                └──► RunLog
 ```
 
 ### 4.1 Module split
@@ -146,7 +139,7 @@ There are two targets, so that the core logic can be unit tested without UI or s
 
 Tooling:
 
-- Deployment target is **macOS 26**, the minimum for Foundation Models. The dev machine runs macOS 27.2.
+- Deployment target is **macOS 26**, the minimum for Foundation Models.
 - Language is Swift 6 with strict concurrency.
 - Services that touch UI or AX are `@MainActor`. Provider calls are `async` and cancellable through `Task` cancellation.
 
@@ -179,11 +172,11 @@ A `RunRecord` captures one run, end to end:
 
 ### 4.3 Concurrency policy (v1)
 
-Only one run can be in flight at a time. If a shortcut fires during a run, the pill pulses and shows "Busy: ✕ to cancel". This avoids two replacements racing for the same focus. Concurrent runs can be added later, since each run already validates its own target.
+Only one run can be in flight at a time. If a shortcut fires during a run, the pill pulses and shows "Busy". This avoids two replacements racing for the same focus. Concurrent runs can be added later, since each run already validates its own target.
 
 ## 5. Selection capture and replacement
 
-This is the core risk, and the main reason the app exists. Every strategy below is behind a `TextIOStrategy` protocol, so per-app overrides are cheap.
+This is the hardest part, and the main reason the app exists. Each way of reading is a `TextReadStrategy`, so a per-app override only changes which one runs first.
 
 ### 5.1 Capture (read)
 
@@ -200,7 +193,7 @@ This is the core risk, and the main reason the app exists. Every strategy below 
    When AX says the selection is empty, ask again 150 ms later, then stop without ⌘C: with nothing selected, some editors copy the whole line. The exception is a field that AX says has no text at all. VS Code can report that for a file full of text and never correct it, so ⌘C is tried, and a copy that looks like one whole line is rejected.
 4. **Refuse secure fields.** If the focused element's role or subrole is `AXSecureTextField`, show an error pill and do nothing.
 
-A dictionary keyed by bundle id records per-app quirks: `preferCopy`, `preferPaste`, `copyTimeout`. A small built-in default list ships for apps known to misreport AX (filled in during the Phase 1 spike), and the user can add to it.
+A dictionary keyed by bundle id records per-app quirks: `preferCopy`, `writeMethod`, `copyTimeoutMs` and `clipboardOnly`. The built-in list has only terminals, as clipboard-only (§5.3), and the user can add to it.
 
 ### 5.2 Empty selection policy (per command)
 
@@ -241,7 +234,7 @@ Paste is the default because it:
 - creates a normal undo step (`⌘Z` restores the original text);
 - keeps rich-text formatting rules consistent with what the user expects.
 
-**Alternative: AX write.** `AXUIElementSetAttributeValue(kAXSelectedTextAttribute)`. It doesn't touch the clipboard, but some apps report success without changing anything, and undo support is inconsistent. It is offered as a per-app override and verified by reading the value back.
+**Alternative: AX write.** `AXUIElementSetAttributeValue(kAXSelectedTextAttribute)`. It doesn't touch the clipboard, but some apps report success without changing anything, and undo support is inconsistent. It is offered as a per-app override and verified by reading the value back. If that fails, the app pastes instead, which is what happens in Safari, Chrome and VS Code.
 
 ### 5.4 Caret position (for the chooser and pill placement)
 
@@ -252,7 +245,7 @@ Use `kAXBoundsForRangeParameterizedAttribute` on the selected range. If that is 
 ### 6.1 Global shortcut registration
 
 - Use **Carbon `RegisterEventHotKey`** through a thin in-house wrapper (`HotkeyService`). It registers one hotkey per distinct `KeyCombo` in `config.json`, and re-registers when the config changes. The config file is the single source of truth.
-- Shortcut recorder UI: a small custom SwiftUI control that captures a key event while focused and produces a `KeyCombo`. The `KeyboardShortcuts` package (sindresorhus) is *optional*. *To verify:* its recorder persists one shortcut per `Name` in `UserDefaults`, which conflicts with config-file storage and with several commands sharing one combo. Use it only if its recorder can be bound to an external value.
+- Shortcut recorder UI: a small custom control that captures a key event while focused and produces a `KeyCombo`. The `KeyboardShortcuts` package was not used, because it keeps shortcuts in `UserDefaults`, one per name. Here they live in the config file, and several commands can share one.
 - Why Carbon: it needs no permission, it consumes the keystroke so the target app never sees it, and it handles four-modifier "hyper" combinations reliably.
 - The shortcut is matched by key code, so `\` works across layouts in the same physical position. The recorder displays the layout-specific character.
 
@@ -267,7 +260,7 @@ The chooser must take digit, arrow, Return, and Esc keys **without activating th
 - **Synthetic events pass through.** Events the app posts (⌘C, ⌘A, ⌘V) come from a private `CGEventSource`. Each one is tagged with a marker in `kCGEventSourceUserData`. The tap passes tagged events through untouched, and they never count as "another key".
 - **Closing the chooser.** Any other user key closes the chooser and passes the event through. A mouseDown outside the chooser's frame (seen by the same tap) closes it and passes the click through. A mouseDown inside is handled by the panel.
   - The tap is removed as soon as the chooser closes, the run starts, or a safety timeout fires. It is never left running, so there is no constant system-wide keyboard monitoring. If the system disables the tap (`tapDisabledByTimeout`), the chooser closes cleanly.
-  - It needs the Accessibility permission, which the app already requires. *To verify:* whether an active (modifying) tap also requires Input Monitoring on macOS 26/27.
+  - It needs the Accessibility permission, which the app already requires. On macOS 27 it worked with only that; the app also offers to request Input Monitoring, in case a Mac needs it.
 - Rejected alternatives:
   - `NSMenu.popUp`: menu tracking may activate the app or behave inconsistently from a background agent.
   - Temporary Carbon hotkeys for `1`–`9`/arrows: workable, but it cannot cleanly pass other keys through.
@@ -303,7 +296,7 @@ struct PromptAction: Codable {
   var provider: ProviderID         // .appleOnDevice | .openRouter | .openAI
   var model: String                // a model of OpenRouter or OpenAI; ignored for Apple
   var prompt: String               // "Fix the grammar:\n\n{{selection}}"
-  var effort: ReasoningEffort?     // none | minimal | low | medium | high
+  var effort: ReasoningEffort?     // none | minimal | low | medium | high | xhigh | max
   var temperature: Double?         // config.json only; nil = the model's default
   var maxOutputTokens: Int?        // config.json only
   var resultKind: ResultKind       // .text | .image
@@ -323,7 +316,7 @@ struct ScriptAction: Codable {
 
 ### 7.2 Storage
 
-- **Location.** Commands are stored in `~/Library/Application Support/QuickTransform/config.json`:
+- **Location.** Commands are stored in `~/.config/quick-transform/config.json` if it exists at launch, otherwise in `~/Library/Application Support/QuickTransform/config.json`:
   - pretty-printed JSON;
   - human-editable;
   - the file is watched, and the app reloads it when it changes;
@@ -332,8 +325,6 @@ struct ScriptAction: Codable {
 - **Starter commands.** The app ships with "Fix grammar", "Summarize", "Make concise", and "Translate to English".
 
 ### 7.3 Scripts
-
-Status: built (plan, Phases 10–13). Mockup: <https://claude.ai/artifact/86UJAd6kJdFfyW1oyGVd43>. Terms are defined in [GLOSSARY.md](../GLOSSARY.md).
 
 A script is a JavaScript module whose default export is the transformation. It may be `async`.
 
@@ -416,17 +407,16 @@ export default async function (input, tools) {
 | Permission | Why | When it is requested |
 |---|---|---|
 | Accessibility | Read and write the selection over AX, post synthetic ⌘C/⌘V, use the event tap for the chooser | Onboarding. A page of the first-run wizard calls `AXIsProcessTrustedWithOptions` and polls until access is granted. It can be skipped; **Grant Accessibility Access…** in the menu opens it again. |
-| Input Monitoring | Possibly needed by the event tap (*to verify*) | Only if Phase 1 shows it is required |
-| Network (outgoing) | OpenRouter | Implicit (the app is not sandboxed) |
+| Input Monitoring | May be needed by the event tap (§6.2) | From a button in Settings → General |
+| Network (outgoing) | OpenRouter, OpenAI or a compatible server, and scripts that ask for it | Implicit (the app is not sandboxed). macOS may ask before the app reaches a server on the local network. |
 
 ### 8.2 Distribution
 
-- **Not sandboxed:** Developer ID–signed, notarized, and distributed as a DMG or zip (later Sparkle for updates). Controlling other apps through Accessibility and posting synthetic keystrokes do not work inside the App Sandbox, which rules out the Mac App Store. *To verify against current App Review and sandbox docs before deciding finally.*
+- **Not sandboxed:** Developer ID–signed, notarized, and distributed as a zip on GitHub (`scripts/release.sh`). Controlling other apps through Accessibility and posting synthetic keystrokes do not work inside the App Sandbox, which rules out the Mac App Store.
 - **Agent app.** `LSUIElement = YES`, with AppKit's life cycle, an `NSStatusItem` and AppKit windows hosting SwiftUI. A SwiftUI `App` with a `MenuBarExtra` takes about 4 MB more while idle. While one of its windows is open the app is also in the Dock and in ⌘-Tab; the floating Commands list doesn't count.
 - **Memory.** Idle in the menu bar is the normal state, so everything else loads on demand and is released: SwiftUI (first pill, chooser or window), the model list (only while a window shows it), closed windows, and a run's text when it ends.
 - **Launch at login.** Use `SMAppService.mainApp`.
 - **Development note.** Accessibility grants are tied to the code signature. Sign debug builds with a stable development certificate, not ad-hoc, or the permission resets on every build.
-- **Toolchain note.** The machine currently has only the Command Line Tools selected (`xcodebuild` is unavailable). Full Xcode is needed to build, sign, and run the app bundle.
 
 ## 9. Providers
 
@@ -449,7 +439,7 @@ enum ModelResult { case text(String), image(Data, uti: UTType) }
   - If the input is too large, fail fast with "Selection too long for the on-device model. Use an OpenRouter or OpenAI model."
   - Overflow can still throw at run time; map that error to the same message.
 - **Settings.** `effort` and `model` do not apply to this provider and are hidden in the UI.
-- **Output.** Text only. *To verify:* the Private Cloud Compute model variant (`PrivateCloudComputeLanguageModel`), which has a larger context, and whether third-party apps can use it. Also verify Image Playground / `ImageCreator` as an on-device image source.
+- **Output.** Text only.
 
 ### 9.2 OpenRouter
 
@@ -457,7 +447,7 @@ enum ModelResult { case text(String), image(Data, uti: UTType) }
 
 - Endpoint: `POST https://openrouter.ai/api/v1/chat/completions` (OpenAI-compatible).
 - Auth: `Authorization: Bearer <key>`, with the key read from the Keychain.
-- Attribution headers (`HTTP-Referer`, `X-Title`) are set to the app's generic name only.
+- Attribution headers (`X-OpenRouter-Title`, and `X-Title` for backwards compatibility) carry only the app's generic name. `HTTP-Referer` is left out: the app has no website.
 
 **Effort**
 
@@ -466,9 +456,8 @@ enum ModelResult { case text(String), image(Data, uti: UTType) }
 
 **Images**
 
-- Request with `modalities: ["image", "text"]`, or `["image"]` for image-only models.
-- The response carries images as base64 data URLs in `choices[0].message.images[].image_url.url`.
-- *To verify:* the exact response shape, `image_config` options, and whether `reasoning` and `modalities` can be combined.
+- Endpoint: `POST https://openrouter.ai/api/v1/images`, with the model and the prompt.
+- The image comes back in `data[0]`, as base64 or as an address to download.
 
 **Model picker**
 
@@ -516,7 +505,7 @@ enum ModelResult { case text(String), image(Data, uti: UTType) }
 | Result | `output = replace` | `output = clipboard` |
 |---|---|---|
 | text | Paste (or AX write) over the selection | `NSPasteboard` string |
-| image | **Not allowed**: Settings forces clipboard | `NSPasteboard` PNG plus a file promise. Optionally also saved to `~/Downloads/QuickTransform/`. |
+| image | **Not allowed**: Settings forces clipboard | `NSPasteboard` PNG. Optionally also saved to `~/Downloads/QuickTransform/`. |
 | other types (scripts only) | **Not allowed**: always the clipboard | `NSPasteboard` data under the type macOS has for the MIME type, such as `public.svg-image` |
 
 For results with a type (§7.3):
@@ -527,6 +516,15 @@ For results with a type (§7.3):
 - HTML without a `<meta>` tag that names its encoding gets a `<meta charset="utf-8">`. Without it, Notes reads it as Latin-1 and breaks every accent.
 - RTF is the exception among text formats: its source means nothing to a person, so it is not added as plain text.
 - A type macOS doesn't know, or image data that can't be read, is an error, and nothing is copied. So is a PNG or JPEG that was cut off, or an image of more than 250 million pixels.
+
+What apps paste, tested on macOS 27:
+
+| App | SVG | PNG | SVG and PNG | HTML |
+|---|---|---|---|---|
+| TextEdit (rich text), Notes, Safari and Chrome contenteditable | its source | an image | an image | formatted text |
+| VS Code | its source | nothing | its source | its source |
+
+So a script that wants a picture returns a PNG, alone or next to the SVG.
 
 Post-processing for text output of prompts (each step can be turned off per command):
 
@@ -540,7 +538,7 @@ Replacement keeps undo working (§5.3). Clipboard output intentionally **does no
 ## 11. Errors, logging, privacy
 
 - **Run log.** The app keeps the last 200 `RunRecord`s in memory and in `~/Library/Application Support/QuickTransform/runs.jsonl`. **Log** in the error pill opens the log window on that record.
-  - By default, selection and result text are **not** written to disk; only lengths and metadata are. A setting, "Keep full text in log (debug)", turns full text on for the runs that follow. Turning it off also removes the text of earlier runs the next time the log is written.
+  - By default, selection and result text are **not** written to disk; only lengths and metadata are. A setting, "Keep full text in the run log", turns full text on for the runs that follow. Turning it off also removes the text of earlier runs the next time the log is written.
   - Diagnostics also go to `os.Logger` (subsystem `app.quicktransform`). Private values use `privacy: .private`.
 - **Retry.** Re-runs with the captured input. Retry does not capture again, because the selection may have changed.
 - **Network disclosure.** Text sent to OpenRouter or OpenAI leaves the device. For another base URL, the editor and Settings name its host, or say it is a server on this Mac. Settings labels each command "On device" or "Sends text to OpenRouter (model X)".
@@ -557,7 +555,7 @@ A standard macOS settings window (AppKit's toolbar tab style): an icon per page,
 | Page | Contents |
 |---|---|
 | **General** | Launch at login, pill position (small pictures of the screen, like Appearance in System Settings), permissions status with "Open System Settings" buttons, config file location ("Reveal in Finder"). |
-| **Providers** | OpenRouter key (Keychain), "Verify Key" button, credit balance (if the API exposes it), OpenAI base URL and its key, Apple Intelligence availability status. |
+| **Providers** | OpenRouter key (Keychain), "Verify Key" button, credit balance (when the API gives it), OpenAI base URL and its key, Apple Intelligence availability status. |
 | **Behavior** | Read and write method defaults, copy/paste timeouts, results. |
 | **Apps** | Per-app overrides. Yours come first. The built-in ones show only with "Show built-in overrides" on, unless they were changed. |
 
@@ -573,40 +571,17 @@ A standard macOS settings window (AppKit's toolbar tab style): an icon per page,
   - token estimation guards;
   - scripts: the engine and its limits, approvals, results and clipboard formats, the shell (real processes), and `fetch` (a fake network).
 - **Integration.** A `FakeProvider` (configurable delay, result, or error) drives the whole pipeline without network access.
-- **VM harness.** `scripts/vm-test.sh` drives the real app in a throwaway VM: the app matrix, the chooser, and scripts from the shortcut to the clipboard, with approval, every tool, and stopping a run. It needs the network for one `fetch` case.
-- **Manual app matrix.** A checklist is run at the end of each phase.
-  - Editable targets: TextEdit, Notes, Mail compose, Safari (textarea and contenteditable), Chrome, Slack (Electron), VS Code (Electron), Xcode, Pages.
-  - Read-only targets, which must fall back to the clipboard: Safari page text, Preview PDF, Terminal.
-  - Checks:
-    - capture works;
-    - replace works;
-    - one undo restores the original;
-    - the clipboard is restored afterwards;
-    - full-screen and multiple Spaces work.
+- **VM harness.** `scripts/vm-test.sh` drives the real app in a throwaway VM: the tested apps below, the chooser, and scripts from the shortcut to the clipboard, with approval, every tool, and stopping a run. It needs the network for one `fetch` case.
+- **Tested apps.** The harness covers these apps:
+  - Editable: TextEdit, Notes, Safari and Chrome (`<textarea>` and contenteditable), and VS Code. The word is replaced, one ⌘Z restores the original, and the clipboard keeps its earlier contents. With only a caret, nothing changes.
+  - Read-only: Safari page text, Preview (PDF) and Terminal. The result goes to the clipboard and nothing is pasted.
+- **By hand.** The harness doesn't cover Mail, Slack, Xcode, Pages, full-screen apps or multiple Spaces.
 
-## 14. Assumptions and open questions
-
-1. **"Context configuration"** is read here as *which extra context gets sent with the prompt* (app, window title, URL, clipboard, surrounding text). If it meant model context-window size or conversation memory, §7.1 changes.
-2. **Shell commands.** Settled: there is no shell action. Scripts reach the shell through a permission (§7.3).
-3. **Digit timing.** Both "still holding modifiers" and "released, then digit" are accepted. Is a chooser that never auto-closes acceptable, or should it time out (e.g. after 5 s)?
-4. **Image output** goes to the clipboard only. Is pasting an image into rich-text targets wanted as a `replace` option later?
-5. **Concurrency.** One run at a time in v1. Is that acceptable?
-6. **Distribution.** Developer ID outside the App Store. Is App Store distribution a requirement? (It probably isn't feasible; see §8.2.)
-7. **Items marked *to verify*:**
-   - Input Monitoring requirement for the event tap;
-   - Foundation Models PCC access and image APIs;
-   - OpenRouter image response shape, and `reasoning` combined with `modalities`;
-   - sandbox incompatibility;
-   - the macOS 26 minimum for Foundation Models (so far confirmed only by third-party sources);
-   - the full set of OpenRouter `reasoning.effort` levels (only `minimal` and `high` were confirmed);
-   - whether the `KeyboardShortcuts` recorder can bind to a value stored outside `UserDefaults`.
-
-## 15. References
+## 14. References
 
 - QuickJS-ng: <https://github.com/quickjs-ng/quickjs>
 - Apple, Foundation Models: <https://developer.apple.com/documentation/foundationmodels>
 - Apple, Managing the context window: <https://developer.apple.com/documentation/foundationmodels/managing-the-context-window>
 - OpenRouter, Image generation: <https://openrouter.ai/docs/guides/overview/multimodal/image-generation>
 - OpenRouter, Reasoning tokens: <https://openrouter.ai/docs/guides/best-practices/reasoning-tokens>
-- KeyboardShortcuts (Swift package, optional): <https://github.com/sindresorhus/KeyboardShortcuts>
 - NSPasteboard transient-type convention: <http://nspasteboard.org>

@@ -36,7 +36,7 @@ final class OnboardingState {
     init(page: OnboardingPage = .welcome) { self.page = page }
 }
 
-/// The first-run wizard (plan Phase 8): permissions, an optional key, a first try.
+/// The first-run wizard: permissions, an optional key, a first try.
 /// Every page can be skipped.
 struct OnboardingView: View {
     static let size = CGSize(width: 560, height: 500)

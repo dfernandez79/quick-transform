@@ -249,7 +249,7 @@ struct ScriptCases {
         }
     }
 
-    /// What apps make of each format (docs/app-matrix.md). Not pass or fail: they
+    /// What apps make of each format (design §10). Not pass or fail: they
     /// choose. The clipboard is written as the app writes it.
     static func paste(_ target: Target, _ fixtures: Fixtures) -> CaseResult {
         var r = CaseResult(target: target.name, test: "what pasting gives", status: .setupFailed, detail: "")

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds the Phase 1 test harness as a signed .app (build/QTHarness.app), so
+# Builds the test harness as a signed .app (build/QTHarness.app), so
 # it can hold its own Accessibility grant inside the test VM.
 set -euo pipefail
 

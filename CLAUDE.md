@@ -4,10 +4,9 @@ A macOS menu-bar app (Swift 6, macOS 26+) that runs commands on the selected tex
 
 Read the relevant doc before changing behavior, and update it in the same change:
 
-- `docs/design.md`: how everything works. Comments cite its sections as "design §N", so don't renumber them. §9.2 is out of date on images and attribution headers: follow `OpenRouter.swift`.
+- `docs/design.md`: how everything works. Comments cite its sections as "design §N", so don't renumber them.
 - `README.md`: for users: configuration, scripts, and how to build. Keep design details, test status and plans out of it.
 - `docs/adr/`: decisions and why.
-- `docs/app-matrix.md`: test results per app.
 - `GLOSSARY.md`: the terms to use, and to avoid, in code, UI and docs.
 
 ## Commands
@@ -20,6 +19,7 @@ swift test                              # or: swift test --filter ConfigTests
 swift build
 scripts/bundle.sh [debug|release]       # signed app in "build/Quick Transform.app"
 open "build/Quick Transform.app"
+scripts/release.sh <tag> --dry-run      # without --dry-run it notarizes and creates a draft GitHub release
 log stream --predicate 'subsystem == "app.quicktransform"'
 ```
 
@@ -32,6 +32,12 @@ Sign by the SHA-1 set in `scripts/bundle.sh`, never by certificate name: a revok
 - `--only` takes the target names in `Sources/QTHarness/Targets.swift` and the groups listed in `Sources/QTHarness/main.swift`. An unknown name fails the run.
 - To split a run over two VMs (the most macOS allows), build once, then use `--no-build --results results-<name>`.
 - `scripts/vm-prepare.sh` creates the VM once and needs the user to grant Accessibility in its window. It has not been run end to end.
+
+## Public repository
+
+The repository is meant to be public, under the GPL version 3. Don't commit private links, personal data, plans or test logs. Bundled code needs a license compatible with the GPL, and `scripts/bundle.sh` must copy that license into the app.
+
+Never run `scripts/release.sh` without `--dry-run`, or push a tag, unless the user asks.
 
 ## Layout
 

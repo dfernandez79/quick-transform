@@ -8,6 +8,7 @@
 #   SIGN_IDENTITY    codesign identity, by SHA-1 (default: the stable Apple
 #                    Development certificate, so the Accessibility grant
 #                    survives rebuilds; design §8.2). Use "-" for ad-hoc.
+#   APP_VERSION, APP_BUILD, SIGN_TIMESTAMP=1    set by scripts/release.sh
 set -euo pipefail
 
 CONFIG="${1:-debug}"
@@ -24,6 +25,11 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/QuickTransform" "$APP/Contents/MacOS/QuickTransform"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+[[ -z "${APP_VERSION:-}" ]] || plutil -replace CFBundleShortVersionString -string "$APP_VERSION" "$APP/Contents/Info.plist"
+[[ -z "${APP_BUILD:-}" ]] || plutil -replace CFBundleVersion -string "$APP_BUILD" "$APP/Contents/Info.plist"
+# Both licenses ask for a copy to go with the app.
+cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
+cp "$ROOT/Sources/CQuickJS/LICENSE" "$APP/Contents/Resources/LICENSE-QuickJS-ng.txt"
 cp "$ROOT/Resources/MenuBarIcon.pdf" "$APP/Contents/Resources/MenuBarIcon.pdf"
 # Writes Assets.car and AppIcon.icns. Info.plist already has the icon keys, but
 # actool insists on writing its partial plist somewhere.
@@ -37,7 +43,9 @@ xcrun actool "$ROOT/Resources/AppIcon.icon" \
   --export-image --output-file "$APP/Contents/Resources/AppIconDark.png" \
   --platform macOS --rendition Dark --width 104 --height 104 --scale 2 >/dev/null
 
-codesign --force --options runtime --timestamp=none \
+TIMESTAMP=--timestamp=none
+[[ -z "${SIGN_TIMESTAMP:-}" ]] || TIMESTAMP=--timestamp
+codesign --force --options runtime "$TIMESTAMP" \
   --entitlements "$ROOT/Resources/QuickTransform.entitlements" \
   --sign "$SIGN_IDENTITY" "$APP"
 codesign --verify --strict "$APP"

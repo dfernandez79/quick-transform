@@ -168,6 +168,19 @@ scripts/vm-test.sh --only TextEdit,chooser  # only some; a wrong name lists the 
 
 The results go to `build/results/results.md`. The script fails if a test fails or if no test passed.
 
+### Release
+
+Tag the version, check that it builds, push the tag, and release it:
+
+```sh
+git tag v1.0.0
+scripts/release.sh v1.0.0 --dry-run   # only tests and builds
+git push origin v1.0.0
+scripts/release.sh v1.0.0
+```
+
+The script tests, builds, signs and notarizes that tag, and creates a draft release on GitHub to review and publish. It needs a Developer ID certificate and the [GitHub CLI](https://cli.github.com); its header explains the one-time setup.
+
 ### Keys and servers
 
 **Using a server compatible with OpenAI.** Set its base URL in **Settings → Providers**, for example `http://localhost:11434/v1` for Ollama. The app adds a missing `/v1` if the server answers there. The base URL applies to every OpenAI command and is saved only on this Mac, not in `config.json` ([why](docs/adr/0003-base-url-stays-on-the-mac.md)). Plain `http` works only for this Mac, `.local` names and IP addresses.
@@ -182,3 +195,11 @@ security add-generic-password -U -s app.quicktransform -a openrouter-api-key \
 `op read` is the 1Password CLI; use any secret source. Because the `security` tool created the item, macOS asks once whether Quick Transform may read it. Choose **Always Allow**.
 
 The run log (`runs.jsonl`) and the model caches stay in `~/Library/Application Support/QuickTransform/` and should not be committed.
+
+## License
+
+Copyright © 2026 Diego Fernandez.
+
+Quick Transform is free software under the [GNU General Public License, version 3](LICENSE). It comes with no warranty.
+
+It includes [QuickJS-ng](https://github.com/quickjs-ng/quickjs), under the [MIT License](Sources/CQuickJS/LICENSE).

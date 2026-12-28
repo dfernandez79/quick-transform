@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Runs the Phase 1 harness in a throwaway clone of the golden VM.
+# Runs the test harness in a throwaway clone of the golden VM.
 #
 #   scripts/vm-test.sh [probe|run] [--window] [--keep] [--only <targets>]
 #                      [--no-build] [--results <name>]

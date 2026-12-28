@@ -11,7 +11,7 @@
     <key>CFBundleIconName</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
-    <string>app.quicktransform</string>
+    <string>com.diegoux.quicktransform</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -34,7 +34,7 @@
     <array>
         <dict>
             <key>UTTypeIdentifier</key>
-            <string>app.quicktransform.command</string>
+            <string>com.diegoux.quicktransform.command</string>
             <key>UTTypeDescription</key>
             <string>Quick Transform command</string>
             <key>UTTypeConformsTo</key>
@@ -52,6 +52,6 @@
     <key>NSLocalNetworkUsageDescription</key>
     <string>Quick Transform connects to the model server you set in Settings.</string>
     <key>NSHumanReadableCopyright</key>
-    <string></string>
+    <string>Copyright © 2026 Diego Fernandez. Licensed under the GNU GPL, version 3.</string>
 </dict>
 </plist>

@@ -105,7 +105,7 @@ public protocol ModelProvider: Sendable {
     func run(_ request: ModelRequest) async throws -> ModelResult
 }
 
-/// A provider with a configurable delay, result or error, for tests and demos (plan Phase 4).
+/// A provider with a configurable delay, result or error, for tests and demos.
 public struct FakeProvider: ModelProvider {
     public enum Behavior: Sendable {
         case succeed(ModelResult)

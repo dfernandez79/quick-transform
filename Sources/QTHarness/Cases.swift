@@ -284,10 +284,13 @@ enum Cases {
         let without = Driver.menuHas("Debug") || Driver.menuHas("Pause Shortcuts")
         let with = Driver.menuHas("Debug", holdingOption: true) && Driver.menuHas("Pause Shortcuts", holdingOption: true)
         let after = Driver.menuHas("Debug")
-        let welcome = Driver.chooseMenuItem("Show Welcome Window…", holdingOption: true) && Driver.appWindow("Welcome to Quick Transform") != nil
-        if welcome { Driver.cmd(.w); Driver.pause(ms: 500) }
+        let window = Driver.chooseMenuItem("Show Welcome Window…", holdingOption: true) ? Driver.appWindow("Welcome to Quick Transform") : nil
+        let welcome = window != nil
+        // Not ⌘W: macOS may leave another app in front, and it would get the keys.
+        let front = Driver.frontmostBundleID ?? "none"
+        if let window { Driver.close(window) }
         r.status = quit && !without && with && !after && welcome ? .pass : .fail
-        r.detail = "menu opened: \(quit); Debug without ⌥: \(without), with ⌥: \(with), without it again: \(after); welcome window: \(welcome)"
+        r.detail = "menu opened: \(quit); Debug without ⌥: \(without), with ⌥: \(with), without it again: \(after); welcome window: \(welcome), app in front: \(front)"
         return r
     }
 
@@ -296,7 +299,7 @@ enum Cases {
         var r = CaseResult(target: "Dock", test: "icon only with a window open", status: .fail, detail: "")
         func inDock(_ expected: Bool) -> Bool {
             Driver.wait(3) {
-                NSRunningApplication.runningApplications(withBundleIdentifier: "app.quicktransform").first?.activationPolicy == (expected ? .regular : .accessory)
+                NSRunningApplication.runningApplications(withBundleIdentifier: "com.diegoux.quicktransform").first?.activationPolicy == (expected ? .regular : .accessory)
             }
         }
         let before = inDock(false)
@@ -304,13 +307,9 @@ enum Cases {
         let one = inDock(true)
         Driver.screenshot("dock")
         guard Driver.chooseMenuItem("Settings…"), let settings = Driver.appWindow("General") else { r.detail = "no Settings window"; return r }
-        func close(_ window: AXUIElement) {
-            if let button = Driver.attr(window, kAXCloseButtonAttribute) { Driver.perform((button as! AXUIElement)) }
-            Driver.pause(ms: 700)
-        }
-        close(settings)
+        Driver.close(settings)
         let stillOne = inDock(true)
-        close(edit)
+        Driver.close(edit)
         let after = inDock(false)
         r.status = before && one && stillOne && after ? .pass : .fail
         r.detail = "hidden before: \(before); with a window: \(one); with one of two closed: \(stillOne); hidden after: \(after)"
@@ -333,7 +332,7 @@ enum Cases {
         Driver.pause(ms: 2000) // the system log takes a moment
         let p = Process(), pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/log")
-        p.arguments = ["show", "--last", "1m", "--style", "compact", "--predicate", "subsystem == 'app.quicktransform'"]
+        p.arguments = ["show", "--last", "1m", "--style", "compact", "--predicate", "subsystem == 'com.diegoux.quicktransform'"]
         p.standardOutput = pipe
         do { try p.run() } catch { r.detail = "log: \(error)"; return r }
         let system = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)

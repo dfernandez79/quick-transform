@@ -33,7 +33,7 @@ let package = Package(
                 .linkedFramework("FoundationModels"),
             ]
         ),
-        // Phase 1 test harness. Runs inside a test VM only (see scripts/vm-test.sh).
+        // Test harness. Runs inside a test VM only (see scripts/vm-test.sh).
         .executableTarget(
             name: "QTHarness",
             dependencies: ["QuickTransformCore", "FakeServer"],

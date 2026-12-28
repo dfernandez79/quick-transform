@@ -3,7 +3,7 @@ import Security
 
 /// The keys live in the Keychain only, never in config.json (design §7.2).
 enum Keychain {
-    static let service = "app.quicktransform"
+    static let service = "com.diegoux.quicktransform"
     static let openRouterAccount = "openrouter-api-key"
 
     /// OpenAI has one for each base URL: `OpenAIServer.keychainAccount`.

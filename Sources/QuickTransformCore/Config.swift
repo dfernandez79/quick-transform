@@ -72,8 +72,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     }
 
     /// Terminal emulators are clipboard-only: pasting multi-line output into
-    /// them can execute it (design §5.3). Other app quirks are to be filled in
-    /// from the Phase 1 app matrix.
+    /// them can execute it (design §5.3).
     public static let builtInOverrides: [String: AppOverride] = {
         let terminals = [
             "com.apple.Terminal",

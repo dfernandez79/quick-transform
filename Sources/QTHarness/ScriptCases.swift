@@ -12,7 +12,7 @@ struct ScriptCases {
     enum Approval { case approved, missing, changedAfterwards }
 
     static func setApprovals(_ approvals: ScriptApprovals) {
-        let defaults = UserDefaults(suiteName: "app.quicktransform")
+        let defaults = UserDefaults(suiteName: "com.diegoux.quicktransform")
         defaults?.set(try? JSONEncoder().encode(approvals), forKey: ScriptApprovals.defaultsKey)
         defaults?.synchronize()
     }
@@ -249,7 +249,7 @@ struct ScriptCases {
         }
     }
 
-    /// What apps make of each format (docs/app-matrix.md). Not pass or fail: they
+    /// What apps make of each format (design §10). Not pass or fail: they
     /// choose. The clipboard is written as the app writes it.
     static func paste(_ target: Target, _ fixtures: Fixtures) -> CaseResult {
         var r = CaseResult(target: target.name, test: "what pasting gives", status: .setupFailed, detail: "")
@@ -395,7 +395,7 @@ struct ScriptCases {
         _ = Driver.openApp("Quick Transform")
         Driver.pause(ms: 500)
         // A click in a window that isn't active yet may only activate it.
-        guard Driver.wait(5, { Driver.click(point); return Driver.appHasFocus("app.quicktransform", on: kAXTextAreaRole) }) else {
+        guard Driver.wait(5, { Driver.click(point); return Driver.appHasFocus("com.diegoux.quicktransform", on: kAXTextAreaRole) }) else {
             r.detail = "the editor has no focus (front: \(Driver.frontmostBundleID ?? "nil"))"
             return r
         }

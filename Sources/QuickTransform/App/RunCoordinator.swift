@@ -10,7 +10,7 @@ final class RunCoordinator {
     private(set) var isRunning = false
     private(set) var hasLastResult = false
 
-    /// Debug options (plan Phases 1–2): fake provider with a 2 s delay, forced errors.
+    /// Debug options: fake provider with a 2 s delay, forced errors.
     var debugFakeProvider = false
     var debugForceError = false
     /// How long the fake provider waits. `--fake-provider=<ms>` sets it at launch.

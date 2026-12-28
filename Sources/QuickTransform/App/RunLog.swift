@@ -3,7 +3,7 @@ import Observation
 import os
 import QuickTransformCore
 
-let log = Logger(subsystem: "app.quicktransform", category: "run")
+let log = Logger(subsystem: "com.diegoux.quicktransform", category: "run")
 
 /// The last 200 runs, in memory and in runs.jsonl (design §11).
 @MainActor

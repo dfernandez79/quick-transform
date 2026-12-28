@@ -3,10 +3,10 @@ import ApplicationServices
 import Foundation
 import QuickTransformCore
 
-// Quick Transform Phase 1 harness.
+// Quick Transform test harness.
 //
 //   QTHarness probe --out <dir>     checks the environment (VM, permissions, hotkey)
-//   QTHarness run   --out <dir>     runs the app matrix and writes results.json / results.md
+//   QTHarness run   --out <dir>     runs the tests and writes results.json / results.md
 //
 // It overwrites Quick Transform's config.json and posts real keystrokes, so it
 // refuses to run outside a VM unless --allow-host is given.
@@ -51,7 +51,7 @@ guard inVM || args.contains("--allow-host") else {
 
 // Preflight: one clear message instead of a page of failures.
 let trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-let appRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "app.quicktransform").isEmpty
+let appRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.diegoux.quicktransform").isEmpty
 let osVersion = ProcessInfo.processInfo.operatingSystemVersionString
 log("macOS \(osVersion) · VM: \(inVM) · harness Accessibility: \(trusted) · Quick Transform running: \(appRunning)")
 guard trusted else { log("PREFLIGHT FAILED: grant Accessibility to QTHarness in System Settings → Privacy & Security."); exit(4) }
@@ -115,6 +115,8 @@ for t in targets where only == nil || only!.contains(t.name) {
     Driver.quit(t.bundleID)
 }
 if only == nil || only!.contains("chooser") {
+    _ = textEdit.prepare(fixtures) // warm-up, as above
+    Driver.pause(ms: 3000)
     for r in Cases.chooser(fixtures: fixtures, textEdit: textEdit) { record(r) }
     Driver.quit("com.apple.TextEdit")
 }

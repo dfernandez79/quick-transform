@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 extension UTType {
     /// A command dragged inside Edit Commands. Declared in Info.plist.
-    static let quickTransformCommand = UTType(exportedAs: "app.quicktransform.command")
+    static let quickTransformCommand = UTType(exportedAs: "com.diegoux.quicktransform.command")
 }
 
 /// The Edit Commands window (design §3.6): the list grouped by shortcut, and an editor.

@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds the Phase 1 test harness as a signed .app (build/QTHarness.app), so
+# Builds the test harness as a signed .app (build/QTHarness.app), so
 # it can hold its own Accessibility grant inside the test VM.
 set -euo pipefail
 
@@ -21,7 +21,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleExecutable</key><string>QTHarness</string>
-  <key>CFBundleIdentifier</key><string>app.quicktransform.harness</string>
+  <key>CFBundleIdentifier</key><string>com.diegoux.quicktransform.harness</string>
   <key>CFBundleName</key><string>QTHarness</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>

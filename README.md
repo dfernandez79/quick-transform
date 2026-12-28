@@ -12,6 +12,8 @@ You can configure the application and its commands in the UI.
 
 However, all shareable configuration is stored in a JSON file. The file may be located at `~/Library/Application Support/QuickTransform/config.json` or `~/.config/quick-transform/config.json`. By design, the config files don’t store API keys, script permissions, or the OpenAI endpoint; these are stored in Keychain or in the local machine state outside the config file (so the file is shareable in a public dotfiles repository).
 
+The app uses `~/.config/quick-transform/config.json` if it exists when the app launches, and the `Application Support` one otherwise. If you move the file, relaunch the app. Either path can be a symlink into your dotfiles repository.
+
 A minimal config file with one command:
 
 ```json
@@ -84,6 +86,8 @@ export default async function (input, tools) {
   return { type: "image/png", data: png.stdout };
 }
 ```
+
+Pass text to the shell through `stdin`, as here. Text placed inside the command could be run as code.
 
 **A Markdown link to the page**, with "Page URL" on:
 

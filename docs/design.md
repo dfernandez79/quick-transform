@@ -539,7 +539,7 @@ Replacement keeps undo working (§5.3). Clipboard output intentionally **does no
 
 - **Run log.** The app keeps the last 200 `RunRecord`s in memory and in `~/Library/Application Support/QuickTransform/runs.jsonl`. **Log** in the error pill opens the log window on that record.
   - By default, selection and result text are **not** written to disk; only lengths and metadata are. A setting, "Keep full text in the run log", turns full text on for the runs that follow. Turning it off also removes the text of earlier runs the next time the log is written.
-  - Diagnostics also go to `os.Logger` (subsystem `app.quicktransform`). Private values use `privacy: .private`.
+  - Diagnostics also go to `os.Logger` (subsystem `com.diegoux.quicktransform`). Private values use `privacy: .private`.
 - **Retry.** Re-runs with the captured input. Retry does not capture again, because the selection may have changed.
 - **Network disclosure.** Text sent to OpenRouter or OpenAI leaves the device. For another base URL, the editor and Settings name its host, or say it is a server on this Mac. Settings labels each command "On device" or "Sends text to OpenRouter (model X)".
 - **Scripts.** A script can only send text anywhere through a permission the user approved on this Mac (§7.3). The log lists the tools a run used.

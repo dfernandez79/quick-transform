@@ -10,7 +10,7 @@ enum Diag {
         guard CGGetEventTapList(0, nil, &count) == .success, count > 0 else { return "none" }
         var list = [CGEventTapInformation](repeating: CGEventTapInformation(), count: Int(count))
         guard CGGetEventTapList(count, &list, &count) == .success else { return "error" }
-        let qt = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "app.quicktransform").map(\.processIdentifier))
+        let qt = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.diegoux.quicktransform").map(\.processIdentifier))
         let mine = list.prefix(Int(count)).filter { qt.contains($0.tappingProcess) }
         return mine.isEmpty ? "no Quick Transform taps (\(count) total)"
             : mine.map { "QT tap pid \($0.tappingProcess) \($0.enabled ? "enabled" : "disabled") mask=\(String($0.eventsOfInterest, radix: 16))" }.joined(separator: ", ")

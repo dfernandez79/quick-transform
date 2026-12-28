@@ -20,7 +20,7 @@ swift build
 scripts/bundle.sh [debug|release]       # signed app in "build/Quick Transform.app"
 open "build/Quick Transform.app"
 scripts/release.sh <tag> --dry-run      # without --dry-run it notarizes and creates a draft GitHub release
-log stream --predicate 'subsystem == "app.quicktransform"'
+log stream --predicate 'subsystem == "com.diegoux.quicktransform"'
 ```
 
 Sign by the SHA-1 set in `scripts/bundle.sh`, never by certificate name: a revoked certificate has the same name, and macOS treats apps signed with it as malware. A stable signature also keeps the Accessibility grant across rebuilds.

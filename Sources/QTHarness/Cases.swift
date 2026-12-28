@@ -296,7 +296,7 @@ enum Cases {
         var r = CaseResult(target: "Dock", test: "icon only with a window open", status: .fail, detail: "")
         func inDock(_ expected: Bool) -> Bool {
             Driver.wait(3) {
-                NSRunningApplication.runningApplications(withBundleIdentifier: "app.quicktransform").first?.activationPolicy == (expected ? .regular : .accessory)
+                NSRunningApplication.runningApplications(withBundleIdentifier: "com.diegoux.quicktransform").first?.activationPolicy == (expected ? .regular : .accessory)
             }
         }
         let before = inDock(false)
@@ -333,7 +333,7 @@ enum Cases {
         Driver.pause(ms: 2000) // the system log takes a moment
         let p = Process(), pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/log")
-        p.arguments = ["show", "--last", "1m", "--style", "compact", "--predicate", "subsystem == 'app.quicktransform'"]
+        p.arguments = ["show", "--last", "1m", "--style", "compact", "--predicate", "subsystem == 'com.diegoux.quicktransform'"]
         p.standardOutput = pipe
         do { try p.run() } catch { r.detail = "log: \(error)"; return r }
         let system = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)

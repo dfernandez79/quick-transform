@@ -34,13 +34,13 @@ struct OpenAICases {
     }
 
     private static func relaunch(baseURL: String?, arguments: [String] = []) {
-        let defaults = UserDefaults(suiteName: "app.quicktransform")
+        let defaults = UserDefaults(suiteName: "com.diegoux.quicktransform")
         defaults?.set(baseURL, forKey: "openAIBaseURL")
         defaults?.synchronize()
-        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "app.quicktransform")
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: "com.diegoux.quicktransform")
         let url = running.first?.bundleURL
         running.forEach { $0.terminate() }
-        Driver.wait(5) { NSRunningApplication.runningApplications(withBundleIdentifier: "app.quicktransform").isEmpty }
+        Driver.wait(5) { NSRunningApplication.runningApplications(withBundleIdentifier: "com.diegoux.quicktransform").isEmpty }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         p.arguments = [url?.path ?? NSHomeDirectory() + "/Applications/Quick Transform.app"] + (arguments.isEmpty ? [] : ["--args"] + arguments)
@@ -100,7 +100,7 @@ struct OpenAICases {
     }
 
     private static var savedURL: String? {
-        let defaults = UserDefaults(suiteName: "app.quicktransform")
+        let defaults = UserDefaults(suiteName: "com.diegoux.quicktransform")
         defaults?.synchronize()
         return defaults?.string(forKey: "openAIBaseURL")
     }

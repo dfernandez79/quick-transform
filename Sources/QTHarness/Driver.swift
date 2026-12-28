@@ -122,7 +122,7 @@ enum Driver {
     /// other apps (cooperative activation). One launched by launchd can, the
     /// same way `tart exec` can.
     private static func runOpen(_ arguments: [String], app: String) -> Bool {
-        let label = "app.quicktransform.harness.open.\(UUID().uuidString.prefix(8))"
+        let label = "com.diegoux.quicktransform.harness.open.\(UUID().uuidString.prefix(8))"
         let plist = FileManager.default.temporaryDirectory.appendingPathComponent("\(label).plist")
         let job: [String: Any] = [
             "Label": label,
@@ -269,7 +269,7 @@ enum Driver {
     /// Quick Transform's feedback pill, in top-left coordinates: its window at the
     /// status bar level that is below the menu bar, where the icon is.
     static func pillFrame() -> CGRect? {
-        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "app.quicktransform").first?.processIdentifier,
+        guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.diegoux.quicktransform").first?.processIdentifier,
               let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return nil }
         return list.lazy.compactMap { info -> CGRect? in
             guard info[kCGWindowOwnerPID as String] as? pid_t == pid,
@@ -309,7 +309,7 @@ enum Driver {
     static func appWindow(_ title: String, timeout: Double = 5) -> AXUIElement? {
         var found: AXUIElement?
         wait(timeout) {
-            guard let app = appElement("app.quicktransform") else { return false }
+            guard let app = appElement("com.diegoux.quicktransform") else { return false }
             found = (attr(app, kAXWindowsAttribute) as? [AXUIElement])?.first { string($0, kAXTitleAttribute) == title }
             return found != nil
         }
@@ -336,7 +336,7 @@ enum Driver {
 
     /// Opens Quick Transform's menu bar menu. With ⌥ held it has the Debug submenu.
     private static func openMenu(holdingOption: Bool) -> AXUIElement? {
-        guard let app = appElement("app.quicktransform"), let bar = attr(app, "AXExtrasMenuBar"),
+        guard let app = appElement("com.diegoux.quicktransform"), let bar = attr(app, "AXExtrasMenuBar"),
               let item = children(bar as! AXUIElement).first else { return nil }
         // Returns an error although it works: the menu keeps the app busy.
         AXUIElementSetMessagingTimeout(item, 0.5)

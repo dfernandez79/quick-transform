@@ -185,10 +185,10 @@ The script tests, builds, signs and notarizes that tag, and creates a draft rele
 
 **Using a server compatible with OpenAI.** Set its base URL in **Settings → Providers**, for example `http://localhost:11434/v1` for Ollama. The app adds a missing `/v1` if the server answers there. The base URL applies to every OpenAI command and is saved only on this Mac, not in `config.json` ([why](docs/adr/0003-base-url-stays-on-the-mac.md)). Plain `http` works only for this Mac, `.local` names and IP addresses.
 
-**Setting the keys from a bootstrap script.** A key is a generic password with service `app.quicktransform`. The account is `openrouter-api-key` for OpenRouter, and `openai-api-key` followed by a space and the base URL for OpenAI, such as `openai-api-key https://api.openai.com/v1`. So a setup script can install it from your password manager:
+**Setting the keys from a bootstrap script.** A key is a generic password with service `com.diegoux.quicktransform`. The account is `openrouter-api-key` for OpenRouter, and `openai-api-key` followed by a space and the base URL for OpenAI, such as `openai-api-key https://api.openai.com/v1`. So a setup script can install it from your password manager:
 
 ```sh
-security add-generic-password -U -s app.quicktransform -a openrouter-api-key \
+security add-generic-password -U -s com.diegoux.quicktransform -a openrouter-api-key \
   -w "$(op read 'op://Private/OpenRouter/credential')"
 ```
 

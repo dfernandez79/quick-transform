@@ -36,7 +36,7 @@ vm_install_apps() {
     rm -rf ~/Applications/'Quick Transform.app' ~/Applications/QTHarness.app
     ditto '$SHARE/Quick Transform.app' ~/Applications/'Quick Transform.app'
     ditto '$SHARE/QTHarness.app' ~/Applications/QTHarness.app
-    defaults write app.quicktransform onboardingDone -bool true
+    defaults write com.diegoux.quicktransform onboardingDone -bool true
   "
 }
 

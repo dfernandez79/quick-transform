@@ -51,7 +51,7 @@ guard inVM || args.contains("--allow-host") else {
 
 // Preflight: one clear message instead of a page of failures.
 let trusted = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-let appRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "app.quicktransform").isEmpty
+let appRunning = !NSRunningApplication.runningApplications(withBundleIdentifier: "com.diegoux.quicktransform").isEmpty
 let osVersion = ProcessInfo.processInfo.operatingSystemVersionString
 log("macOS \(osVersion) · VM: \(inVM) · harness Accessibility: \(trusted) · Quick Transform running: \(appRunning)")
 guard trusted else { log("PREFLIGHT FAILED: grant Accessibility to QTHarness in System Settings → Privacy & Security."); exit(4) }

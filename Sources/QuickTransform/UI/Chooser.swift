@@ -11,7 +11,7 @@ final class ChooserModel {
 }
 
 /// The numbered command list (design §3.2). Keys and clicks come from the
-/// KeyInterceptor; the panel only draws and maps points to rows.
+/// ChooserInputSource; the panel only draws and maps points to rows.
 @MainActor
 final class ChooserPanel {
     let model = ChooserModel()

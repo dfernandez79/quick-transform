@@ -16,6 +16,18 @@ enum Diag {
             : mine.map { "QT tap pid \($0.tappingProcess) \($0.enabled ? "enabled" : "disabled") mask=\(String($0.eventsOfInterest, radix: 16))" }.joined(separator: ", ")
     }
 
+    /// The chooser's frame (top-left origin) while it is on screen.
+    static func chooserFrame() -> CGRect? {
+        let qt = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.diegoux.quicktransform").map(\.processIdentifier))
+        let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+        for w in list where (w[kCGWindowLayer as String] as? Int) == NSWindow.Level.popUpMenu.rawValue {
+            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, qt.contains(pid),
+                  let bounds = w[kCGWindowBounds as String] as? NSDictionary else { continue }
+            return CGRect(dictionaryRepresentation: bounds)
+        }
+        return nil
+    }
+
     static func windows(_ bundleID: String) -> String {
         guard let app = Driver.appElement(bundleID),
               let wins = Driver.attr(app, kAXWindowsAttribute) as? [AXUIElement] else { return "?" }

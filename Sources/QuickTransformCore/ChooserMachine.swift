@@ -1,21 +1,21 @@
 import Foundation
 
-/// Inputs to the chooser, already decoded from raw key events by the app's
-/// event tap. Modifiers are ignored: `⌃⌥⇧⌘2` and a bare `2` are the same digit.
+/// Inputs to the chooser, already decoded from the keys the app reserves
+/// (`ChooserKeys`). Modifiers are ignored: `⌃⌥⇧⌘2` and a bare `2` are the same digit.
 public enum ChooserInput: Equatable, Sendable {
     case digit(Int)          // 1–9
     case up
     case down
     case confirm             // Return / Enter
     case escape
-    case otherKey            // any key that is not a chooser key
+    case otherKey            // another shortcut; other keys go to the target app unseen
     case clickRow(Int)       // 0-based
     case clickOutside
     /// Selection capture finished; buffered keys can now be applied.
     case captureFinished
     /// The ~150 ms fast-path window has passed without a decision.
     case fastPathElapsed
-    /// The safety timeout fired, or the system disabled the event tap.
+    /// The safety timeout fired.
     case abort
 }
 
@@ -26,7 +26,7 @@ public enum ChooserEffect: Equatable, Sendable {
     case cancel
 }
 
-/// What the event tap should do with the event that produced the input.
+/// What the app should do with the event that produced the input.
 public enum ChooserDisposition: Equatable, Sendable {
     case consume
     case passThrough
@@ -38,7 +38,7 @@ public struct ChooserOutput: Equatable, Sendable {
 }
 
 /// The keyboard logic of the command chooser (design §3.2, §6.2) as a pure
-/// state machine. The app owns the panel, timers and event tap; this decides.
+/// state machine. The app owns the panel, timers and input; this decides.
 ///
 /// Keys that arrive before capture finishes are consumed and buffered, then
 /// replayed on `captureFinished`. That is what lets `shortcut` → `2` run the

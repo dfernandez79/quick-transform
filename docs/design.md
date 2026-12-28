@@ -121,7 +121,7 @@ A tab with a problem gets an orange dot, because the problem may be out of sight
 
 ```
 HotkeyService (Carbon) ──► RunCoordinator ──► Chooser (if several commands share the shortcut)
-                                │                 ▲ KeyInterceptor (event tap, only while choosing)
+                                │                 ▲ ChooserInputSource (keys and clicks, only while choosing)
                                 ├──► SelectionService    reads the selection: AX, then ⌘C
                                 ├──► ContextCollector    only what the command asks for
                                 ├──► CommandRunner       a prompt (through a provider) or a script
@@ -135,7 +135,7 @@ HotkeyService (Carbon) ──► RunCoordinator ──► Chooser (if several co
 There are two targets, so that the core logic can be unit tested without UI or system permissions:
 
 - **`QuickTransformCore`** (Swift package, no AppKit). This holds the command model, config encoding, template rendering, chooser key handling as a pure state machine, provider request building and response parsing, output post-processing, and the run state machine.
-- **`QuickTransform`** (app target). This holds the AppKit/SwiftUI UI, Accessibility, event taps, pasteboard, Keychain, and networking glue.
+- **`QuickTransform`** (app target). This holds the AppKit/SwiftUI UI, Accessibility, hotkeys, pasteboard, Keychain, and networking glue.
 
 Tooling:
 
@@ -254,16 +254,19 @@ Use `kAXBoundsForRangeParameterizedAttribute` on the selected range. If that is 
 The chooser must take digit, arrow, Return, and Esc keys **without activating the app**. Activating the app would move focus away from the target, and the paste replacement depends on that focus.
 
 - The chooser is a borderless `NSPanel` with `.nonactivatingPanel`, so it never becomes key.
-- **The tap goes in when the hotkey fires, not when the chooser appears.** For a shortcut that maps to a multi-command group, install a **session `CGEventTap`** (`.defaultTap`; keyDown, keyUp, and left/right mouseDown) *before* the selection is captured.
-  - Capture can take up to about 900 ms (waiting for modifiers to be released, then the ⌘C round-trip). A bare `2` typed in that window must not reach the target app, where it would overwrite the selection. The tap consumes chooser keys from the start and **buffers** them. The buffered keys are applied once the chooser state machine is ready, which is also what makes the §3.2 fast path work.
-  - Single-command shortcuts don't install the tap.
-- **Synthetic events pass through.** Events the app posts (⌘C, ⌘A, ⌘V) come from a private `CGEventSource`. Each one is tagged with a marker in `kCGEventSourceUserData`. The tap passes tagged events through untouched, and they never count as "another key".
-- **Closing the chooser.** Any other user key closes the chooser and passes the event through. A mouseDown outside the chooser's frame (seen by the same tap) closes it and passes the click through. A mouseDown inside is handled by the panel.
-  - The tap is removed as soon as the chooser closes, the run starts, or a safety timeout fires. It is never left running, so there is no constant system-wide keyboard monitoring. If the system disables the tap (`tapDisabledByTimeout`), the chooser closes cleanly.
-  - It needs the Accessibility permission, which the app already requires. On macOS 27 it worked with only that; the app also offers to request Input Monitoring, in case a Mac needs it.
+- **The keys are Carbon hotkeys, reserved only while choosing.** For a shortcut that maps to a multi-command group, the app registers `1`–`9` (main row and keypad), `↑`, `↓`, `Return`, `Enter` and `Esc` as the first thing when the hotkey fires, *before* it looks at the target app, not when the chooser appears.
+  - Capture can take up to about 900 ms (waiting for modifiers to be released, then the ⌘C round-trip). A bare `2` typed in that window must not reach the target app, where it would overwrite the selection. The keys are taken from the start and **buffered**. They are applied once the chooser state machine is ready, which is also what makes the §3.2 fast path work.
+  - A hotkey only matches its exact modifiers, and people release them one at a time. So each key is registered with every subset of the shortcut's own modifiers.
+  - While choosing, these keys win over a shortcut with the same combination. `HotkeyService` keeps one registration for both, because the system refuses a second one.
+  - Hotkeys don't repeat. While `↑` or `↓` is held, the app repeats it with the delay and rate from System Settings.
+  - Single-command shortcuts reserve nothing.
+- **Other keys go to the target app**, and the app never sees them, so they don't close the chooser. If one changes the selection, the §5.3 check sends the result to the clipboard. Another shortcut does close the chooser.
+- **Clicks** come from `NSEvent` mouse monitors. A click outside the chooser closes it and still reaches what was clicked. A click on a row runs it.
+- **Closing the chooser** releases the keys at once, as do the start of the run and a safety timeout.
+- None of this needs a permission.
 - Rejected alternatives:
   - `NSMenu.popUp`: menu tracking may activate the app or behave inconsistently from a background agent.
-  - Temporary Carbon hotkeys for `1`–`9`/arrows: workable, but it cannot cleanly pass other keys through.
+  - A session `CGEventTap`, which the app used at first. It sees every key, so any other key could close the chooser. But it needs access to every app: with access to only some, macOS 27.3 creates a tap that reports itself enabled and sees no keys, and the digits land in the document.
 - The selection logic (digit → index, arrows, wrap-around, Return, Esc, fast-path timer) is a pure state machine in `Core`, and it is unit tested.
 
 ### 6.3 Numbering
@@ -406,8 +409,7 @@ export default async function (input, tools) {
 
 | Permission | Why | When it is requested |
 |---|---|---|
-| Accessibility | Read and write the selection over AX, post synthetic ⌘C/⌘V, use the event tap for the chooser | Onboarding. A page of the first-run wizard calls `AXIsProcessTrustedWithOptions` and polls until access is granted. It can be skipped; **Grant Accessibility Access…** in the menu opens it again. |
-| Input Monitoring | May be needed by the event tap (§6.2) | From a button in Settings → General |
+| Accessibility | Read and write the selection over AX, post synthetic ⌘C/⌘V | Onboarding. A page of the first-run wizard calls `AXIsProcessTrustedWithOptions` and polls until access is granted. It can be skipped; **Grant Accessibility Access…** in the menu opens it again. |
 | Network (outgoing) | OpenRouter, OpenAI or a compatible server, and scripts that ask for it | Implicit (the app is not sandboxed). macOS may ask before the app reaches a server on the local network. |
 
 ### 8.2 Distribution

@@ -23,7 +23,7 @@ final class RunCoordinator {
     // Created when first shown, because they load SwiftUI.
     @ObservationIgnored private(set) lazy var pill = makePill()
     @ObservationIgnored private(set) lazy var chooser = ChooserPanel()
-    @ObservationIgnored let interceptor = KeyInterceptor()
+    @ObservationIgnored let chooserInput = ChooserInputSource()
     @ObservationIgnored var onOpenLog: (UUID?) -> Void = { _ in }
     @ObservationIgnored var onReview: (UUID) -> Void = { _ in }
 
@@ -76,6 +76,8 @@ final class RunCoordinator {
         guard !store.local.shortcutsPaused else { return }
         let commands = store.config.groups[combo] ?? []
         guard !commands.isEmpty else { return }
+        // Another shortcut closes the chooser, as a click outside does.
+        if chooserMachine != nil { feedChooser(.otherKey) }
         start(commands)
     }
 
@@ -142,6 +144,14 @@ final class RunCoordinator {
             return
         }
         generation += 1
+        if commands.count > 1 {
+            // First of all: until the keys are reserved, a quick digit would replace
+            // the selection. Even finding the target can take too long (design §6.2).
+            chooserMachine = ChooserMachine(count: commands.count)
+            chooserInput.start(shortcutModifiers: commands[0].shortcut?.modifiers ?? []) { [weak self] event in
+                self?.handleChooserEvent(event) ?? .passThrough
+            }
+        }
         waitingForApproval = nil
         group = commands
         command = commands.count == 1 ? commands[0] : nil
@@ -156,17 +166,6 @@ final class RunCoordinator {
         clipboardAtTrigger = NSPasteboard.general.string(forType: .string)
 
         if commands.count > 1 {
-            // The tap goes in now, before capture (design §6.2).
-            chooserMachine = ChooserMachine(count: commands.count)
-            let installed = interceptor.start { [weak self] event in
-                self?.handleTap(event) ?? .passThrough
-            }
-            guard installed else {
-                chooserMachine = nil
-                apply(machine.handle(.captureFailed(
-                    "Chooser requires Accessibility and Input Monitoring. Check Settings → General.")))
-                return
-            }
             let gen = generation
             chooserTimers = [
                 Task { [weak self] in
@@ -175,7 +174,7 @@ final class RunCoordinator {
                     self.feedChooser(.fastPathElapsed)
                 },
                 Task { [weak self] in
-                    // Safety timeout: the tap is never left running.
+                    // Safety timeout: the keys are never left reserved.
                     try? await Task.sleep(for: .seconds(30))
                     guard let self, gen == self.generation else { return }
                     self.feedChooser(.abort)
@@ -241,7 +240,7 @@ final class RunCoordinator {
 
     // MARK: Chooser
 
-    private func handleTap(_ event: KeyInterceptor.Event) -> ChooserDisposition {
+    private func handleChooserEvent(_ event: ChooserInputSource.Event) -> ChooserDisposition {
         let input: ChooserInput
         switch event {
         case .key(let i):
@@ -253,8 +252,6 @@ final class RunCoordinator {
             } else {
                 input = .clickOutside
             }
-        case .disabled:
-            input = .abort
         }
         return feedChooser(input)
     }
@@ -285,7 +282,7 @@ final class RunCoordinator {
     }
 
     private func endChooser() {
-        interceptor.stop()
+        chooserInput.stop()
         chooser.hide()
         chooserTimers.forEach { $0.cancel() }
         chooserTimers = []

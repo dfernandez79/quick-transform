@@ -4,8 +4,7 @@ import CoreGraphics
 
 /// Low-level input and Accessibility helpers for the harness.
 ///
-/// Events come from the HID-state source and carry no user-data marker, so
-/// Quick Transform treats them exactly like a person typing. Chords never
+/// Events come from the HID-state source, like a person typing. Chords never
 /// leave a modifier logically held: modifiers ride on the key event's flags,
 /// and no modifier key-down is ever posted. Opening the Debug menu is the one
 /// exception (`openMenu`).
@@ -18,7 +17,7 @@ enum Driver {
     enum Key: CGKeyCode {
         case a = 0, c = 8, v = 9, w = 13, z = 6, n = 45
         case backslash = 42, quote = 39
-        case digit1 = 18, digit2 = 19, digit3 = 20
+        case digit1 = 18, digit2 = 19, digit3 = 20, digit4 = 21
         case delete = 51, returnKey = 36, escape = 53
         case left = 123, right = 124, down = 125, up = 126
     }
@@ -26,9 +25,22 @@ enum Driver {
     static func press(_ key: Key, _ flags: CGEventFlags = []) {
         for down in [true, false] {
             guard let e = CGEvent(keyboardEventSource: source, virtualKey: key.rawValue, keyDown: down) else { continue }
-            e.flags = flags
+            // As on a real keyboard. Without them, a hotkey on an arrow doesn't fire.
+            let arrow = [.left, .right, .down, .up].contains(key)
+            e.flags = arrow ? flags.union([.maskNumericPad, .maskSecondaryFn]) : flags
             e.post(tap: .cghidEventTap)
             pause(ms: 8)
+        }
+        pause(ms: 30)
+    }
+
+    /// Holds an arrow. The modifiers are released before it, as people do.
+    static func holdArrow(_ key: Key, _ flags: CGEventFlags = [], seconds: Double) {
+        for down in [true, false] {
+            guard let e = CGEvent(keyboardEventSource: source, virtualKey: key.rawValue, keyDown: down) else { continue }
+            e.flags = (down ? flags : []).union([.maskNumericPad, .maskSecondaryFn])
+            e.post(tap: .cghidEventTap)
+            if down { pause(ms: Int(seconds * 1000)) }
         }
         pause(ms: 30)
     }

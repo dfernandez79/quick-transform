@@ -14,17 +14,8 @@ enum Permissions {
     /// Whether the app may post synthetic keyboard events.
     static var canPostEvents: Bool { CGPreflightPostEventAccess() }
 
-    /// Whether an event tap that listens to keys is allowed (Input Monitoring).
-    static var canListenToEvents: Bool { CGPreflightListenEventAccess() }
-
-    static func requestListenAccess() { _ = CGRequestListenEventAccess() }
-
     static func openAccessibilitySettings() {
         open("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-    }
-
-    static func openInputMonitoringSettings() {
-        open("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
     }
 
     private static func open(_ s: String) {

@@ -1,18 +1,10 @@
 import AppKit
 import CoreGraphics
 
-/// Posts ⌘C / ⌘V / ⌘A to the target app through a private event source. Every event carries a
-/// marker in `eventSourceUserData`, so the chooser's event tap lets it
-/// through and never counts it as "another key" (design §6.2).
+/// Posts ⌘C / ⌘V / ⌘A to the target app through a private event source.
 @MainActor
 enum SyntheticKeys {
-    nonisolated static let marker: Int64 = 0x5154_5246_4D52 // "QTRFMR"
-
-    static let source: CGEventSource? = {
-        let s = CGEventSource(stateID: .privateState)
-        s?.userData = marker
-        return s
-    }()
+    static let source = CGEventSource(stateID: .privateState)
 
     enum Key: CGKeyCode {
         case a = 0
@@ -27,7 +19,6 @@ enum SyntheticKeys {
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: key.rawValue, keyDown: down) else { continue }
             event.flags = .maskCommand
-            event.setIntegerValueField(.eventSourceUserData, value: marker)
             event.postToPid(pid)
         }
     }
@@ -47,9 +38,5 @@ enum SyntheticKeys {
             try? await Task.sleep(for: .milliseconds(10))
         }
         return true
-    }
-
-    static func isSynthetic(_ event: CGEvent) -> Bool {
-        event.getIntegerValueField(.eventSourceUserData) == marker
     }
 }

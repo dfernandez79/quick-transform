@@ -39,8 +39,10 @@ enum HarnessConfig {
         ], settings: settings)
     }
 
-    static func install(read: ReadMethod, write: WriteMethod, pasteRestoreDelayMs: Int? = nil) throws {
-        try ConfigFile.default.save(config(read: read, write: write, pasteRestoreDelayMs: pasteRestoreDelayMs))
+    static func install(read: ReadMethod, write: WriteMethod, pasteRestoreDelayMs: Int? = nil, extra: [Command] = []) throws {
+        var config = config(read: read, write: write, pasteRestoreDelayMs: pasteRestoreDelayMs)
+        config.commands += extra
+        try ConfigFile.default.save(config)
         // The app's watcher debounces for 150 ms and reloads.
         Driver.pause(ms: 1000)
     }
@@ -349,30 +351,44 @@ enum Cases {
 
     static func chooser(fixtures: Fixtures, textEdit: Target) -> [CaseResult] {
         var results: [CaseResult] = []
-        func run(_ name: String, read: ReadMethod = .auto, _ body: (Baseline) -> (Bool, String)) {
+        func run(_ name: String, read: ReadMethod = .auto, extra: [Command] = [], _ body: (Baseline) -> (Bool, String)) {
             var r = CaseResult(target: "TextEdit", test: "chooser: \(name)", status: .fail, detail: "")
-            do { try HarnessConfig.install(read: read, write: .paste) } catch { r.status = .setupFailed; r.detail = "\(error)"; results.append(r); return }
+            do { try HarnessConfig.install(read: read, write: .paste, extra: extra) } catch { r.status = .setupFailed; r.detail = "\(error)"; results.append(r); return }
             if let why = textEdit.prepare(fixtures) { r.status = .setupFailed; r.detail = why; results.append(r); return }
             switch setUpText() {
             case .failure(let why): r.status = .setupFailed; r.detail = why
             case .success(let b):
                 let (ok, detail) = body(b)
-                r.status = ok ? .pass : .fail
-                r.detail = detail
+                let leak = keysStillReserved()
+                r.status = ok && leak == nil ? .pass : .fail
+                r.detail = detail + "; " + (leak ?? "keys released")
             }
             results.append(r)
         }
-
-        run("fast path (shortcut, then 2 within 30 ms)") { b in
-            let w = RunWatcher()
-            fireGroup()
-            Driver.press(.digit2)
+        func text() -> String? { Driver.readAll()?.trimmingCharacters(in: .newlines) }
+        /// Waits for the run of `name` and checks what it left in the document.
+        func ran(_ name: String, _ w: RunWatcher, _ expected: String, capture: CaptureMethod? = nil) -> (Bool, String) {
             let rec = w.newRecord(timeout: 15)
             Driver.pause(ms: 500)
-            let after = Driver.readAll()?.trimmingCharacters(in: .newlines)
-            let tapGone = Diag.taps().hasPrefix("no Quick Transform taps")
-            let ok = rec?.commandName == "G2" && after == expectedAfterReplace(b) && tapGone
-            return (ok, "ran \(rec?.commandName ?? "nothing"); text \"\(after ?? "nil")\"; \(tapGone ? "tap removed" : "TAP STILL INSTALLED")")
+            let after = text()
+            return (rec?.commandName == name && after == expected && (capture == nil || rec?.captureMethod == capture),
+                    "ran \(rec?.commandName ?? "nothing") (capture \(rec?.captureMethod?.rawValue ?? "-")); text \"\(after ?? "nil")\"")
+        }
+        func appears() -> Bool { Driver.wait(2) { Diag.chooserFrame() != nil } }
+        func closes() -> Bool { Driver.wait(2) { Diag.chooserFrame() == nil } }
+
+        // Repeated, because it is a race. The first round is also the first use of the
+        // chooser since the app started, which is the slowest.
+        run("fast path (shortcut, then 2 within 30 ms), 8 times") { b in
+            for round in 1...8 {
+                if round > 1, case .failure(let why) = setUpText() { return (false, "round \(round): \(why)") }
+                let w = RunWatcher()
+                fireGroup()
+                Driver.press(.digit2)
+                let (ok, detail) = ran("G2", w, expectedAfterReplace(b))
+                if !ok { return (false, "round \(round): \(detail)") }
+            }
+            return (true, "ran G2 every time")
         }
 
         // With ⌘C capture (~400 ms incl. modifier wait), the digit arrives while
@@ -381,61 +397,143 @@ enum Cases {
             let w = RunWatcher()
             fireGroup()
             Driver.press(.digit2)
-            let rec = w.newRecord(timeout: 15)
-            Driver.pause(ms: 500)
-            let after = Driver.readAll()?.trimmingCharacters(in: .newlines)
-            let tapGone = Diag.taps().hasPrefix("no Quick Transform taps")
-            let ok = rec?.commandName == "G2" && rec?.captureMethod == .copy && after == expectedAfterReplace(b) && tapGone
-            return (ok, "ran \(rec?.commandName ?? "nothing") (capture \(rec?.captureMethod?.rawValue ?? "-")); text \"\(after ?? "nil")\"; \(tapGone ? "tap removed" : "TAP STILL INSTALLED")")
+            return ran("G2", w, expectedAfterReplace(b), capture: .copy)
         }
 
         run("digit with modifiers still held (⌃⌥⇧⌘3)") { b in
             let w = RunWatcher()
             fireGroup()
             Driver.press(.digit3, Driver.hyper)
-            let rec = w.newRecord(timeout: 15)
-            Driver.pause(ms: 500)
-            let after = Driver.readAll()?.trimmingCharacters(in: .newlines)
-            let tapGone = Diag.taps().hasPrefix("no Quick Transform taps")
-            return (rec?.commandName == "G3" && after == expectedAfterReplace(b) && tapGone,
-                    "ran \(rec?.commandName ?? "nothing"); text \"\(after ?? "nil")\"; \(tapGone ? "tap removed" : "TAP STILL INSTALLED")")
+            return ran("G3", w, expectedAfterReplace(b))
+        }
+
+        run("digit with some modifiers still held (⌃⇧3)") { b in
+            let w = RunWatcher()
+            fireGroup()
+            Driver.press(.digit3, [.maskControl, .maskShift])
+            return ran("G3", w, expectedAfterReplace(b))
         }
 
         run("arrows and Return") { b in
             let w = RunWatcher()
             fireGroup()
-            Driver.pause(ms: 500)
+            let shown = appears()
             Driver.press(.down)
+            Driver.press(.down)
+            Driver.press(.up)
             Driver.press(.returnKey)
-            let rec = w.newRecord(timeout: 15)
-            Driver.pause(ms: 500)
-            let after = Driver.readAll()?.trimmingCharacters(in: .newlines)
-            let tapGone = Diag.taps().hasPrefix("no Quick Transform taps")
-            return (rec?.commandName == "G2" && after == expectedAfterReplace(b) && tapGone,
-                    "ran \(rec?.commandName ?? "nothing"); text \"\(after ?? "nil")\"; \(tapGone ? "tap removed" : "TAP STILL INSTALLED")")
+            let (ok, detail) = ran("G2", w, expectedAfterReplace(b))
+            return (ok && shown, detail)
         }
 
-        run("Esc cancels, selection intact, tap removed") { b in
+        // 40 rows, so the highlight can't wrap around and hide a repeat that never stops.
+        let long = KeyCombo(keyCode: 21, modifiers: .hyper, key: "4")
+        let rows = (1...40).map { HarnessConfig.command("R\($0)", long, order: $0) }
+        for (label, flags) in [("↓", CGEventFlags()), ("✦↓, modifiers released first", Driver.hyper)] {
+            run("holding \(label) repeats until released", extra: rows) { b in
+                let delay = NSEvent.keyRepeatDelay, interval = NSEvent.keyRepeatInterval
+                let w = RunWatcher()
+                Driver.press(.digit4, Driver.hyper)
+                let shown = appears()
+                Driver.holdArrow(.down, flags, seconds: delay + interval * 10)
+                Driver.pause(ms: Int(interval * 15_000)) // a stuck repeat would go on here
+                Driver.press(.returnKey)
+                let rec = w.newRecord(timeout: 15)
+                Driver.pause(ms: 500)
+                let row = rec.flatMap { Int($0.commandName.dropFirst()) } ?? 0
+                // Row 1, one step for the press, then about 10 repeats.
+                return (shown && (8...15).contains(row) && text() == expectedAfterReplace(b),
+                        "stopped at row \(row) of 40, expected about 12 (delay \(delay) s, interval \(interval) s)")
+            }
+        }
+
+        run("Esc cancels, selection intact") { b in
             let w = RunWatcher()
             fireGroup()
-            Driver.pause(ms: 500)
+            let shown = appears()
             Driver.press(.escape)
+            let closed = closes()
             let rec = w.newRecord(timeout: 2)
-            let taps = Diag.taps()
-            let tapGone = taps.hasPrefix("no Quick Transform taps")
-            let stillSelected = Driver.copySelection()
-            // With the tap gone, typing reaches TextEdit again and replaces the selection.
+            let selected = Driver.copySelection()
+            return (shown && closed && rec == nil && selected == b.word,
+                    "shown: \(shown); closed: \(closed); run: \(rec?.commandName ?? "none"); selection \"\(selected ?? "nil")\"")
+        }
+
+        // The key replaces the selection, so the result must not be pasted.
+        run("another key goes to the app, then 2 copies") { b in
+            let w = RunWatcher()
+            fireGroup()
+            let shown = appears()
             Driver.type("x")
-            let after = Driver.readAll()?.trimmingCharacters(in: .newlines)
-            let expected = String(b.text.dropLast(b.word.count)) + "x"
-            let ok = rec == nil && stillSelected == b.word && after == expected && tapGone
-            return (ok, [
-                rec == nil ? "no run" : "UNEXPECTED run \(rec!.commandName)",
-                tapGone ? "event tap removed" : "TAP STILL INSTALLED: \(taps)",
-                stillSelected == b.word ? "selection intact" : "selection is \"\(stillSelected ?? "nil")\"",
-                after == expected ? "typing works after close" : "after typing: \"\(after ?? "nil")\"",
-            ].joined(separator: "; "))
+            let stays = Diag.chooserFrame() != nil
+            Driver.press(.digit2)
+            let rec = w.newRecord(timeout: 15)
+            Driver.pause(ms: 500)
+            let clipboard = Driver.clipboard
+            let after = text()
+            return (shown && stays && rec?.outcome == .copiedFallback && clipboard == b.word.uppercased()
+                        && after == String(b.text.dropLast(b.word.count)) + "x",
+                    "chooser stays: \(stays); outcome \(rec?.outcome?.rawValue ?? "-"); clipboard \"\(clipboard ?? "nil")\"; text \"\(after ?? "nil")\"")
+        }
+
+        run("a click outside closes it") { b in
+            let w = RunWatcher()
+            fireGroup()
+            let shown = appears()
+            guard let f = Diag.chooserFrame() else { return (false, "chooser not shown") }
+            Driver.click(CGPoint(x: f.midX, y: f.maxY + 60))
+            let closed = closes()
+            let rec = w.newRecord(timeout: 2)
+            let after = text()
+            return (shown && closed && rec == nil && after == b.text,
+                    "closed: \(closed); run: \(rec?.commandName ?? "none"); text \"\(after ?? "nil")\"")
+        }
+
+        run("a click on a row runs it") { b in
+            let w = RunWatcher()
+            fireGroup()
+            _ = appears()
+            guard let f = Diag.chooserFrame() else { return (false, "chooser not shown") }
+            Driver.click(CGPoint(x: f.midX, y: f.minY + 12 + 26 * 1.5)) // second row
+            return ran("G2", w, expectedAfterReplace(b))
+        }
+
+        let clash = KeyCombo(keyCode: 19, modifiers: .hyper, key: "2")
+        run("a shortcut on ✦2 waits until it closes", extra: [HarnessConfig.command("Clash", clash, order: 0)]) { b in
+            let w = RunWatcher()
+            fireGroup()
+            Driver.press(.digit2, Driver.hyper)
+            let (first, detail) = ran("G2", w, expectedAfterReplace(b))
+            _ = Driver.copySelection() // text() left everything selected
+            let w2 = RunWatcher()
+            Driver.press(.digit2, Driver.hyper)
+            let (second, detail2) = ran("Clash", w2, b.text.uppercased())
+            return (first && second, detail + "; then " + detail2)
+        }
+
+        // Not the chooser, but the only other key the app posts: ⌘A.
+        let all = KeyCombo(keyCode: 20, modifiers: .hyper, key: "3")
+        var selectAll = HarnessConfig.command("All", all, order: 0)
+        selectAll.emptySelection = .selectAll
+        run("(none) ⌘A when nothing is selected", extra: [selectAll]) { b in
+            Driver.cmd(.right)
+            let w = RunWatcher()
+            Driver.press(.digit3, Driver.hyper)
+            return ran("All", w, b.text.uppercased(), capture: .selectAllCopy)
         }
         return results
+    }
+
+    /// Types the chooser's keys into the document. Returns what is wrong if one
+    /// is still taken, or if the app has an event tap.
+    static func keysStillReserved() -> String? {
+        let taps = Diag.taps()
+        guard taps.hasPrefix("no Quick Transform taps") || taps == "none" else { return "UNEXPECTED EVENT TAP: \(taps)" }
+        Driver.cmd(.a)
+        Driver.press(.delete)
+        for key in [Driver.Key.digit1, .returnKey, .digit2, .up, .digit3] { Driver.press(key) }
+        Driver.pause(ms: 200)
+        let typed = Driver.readAll()?.trimmingCharacters(in: .newlines)
+        return typed == "13\n2" ? nil : "KEYS STILL TAKEN: 1 ⏎ 2 ↑ 3 gave \"\(typed ?? "nil")\""
     }
 }

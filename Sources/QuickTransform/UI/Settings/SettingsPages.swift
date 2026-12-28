@@ -359,12 +359,6 @@ struct GeneralPage: View {
                 Permissions.requestAccessibility()
                 Permissions.openAccessibilitySettings()
             }
-            .padding(.bottom, 8)
-            PermissionRow(title: "Input monitoring", granted: Permissions.canListenToEvents,
-                          detail: "May be needed for chooser keyboard navigation.") {
-                Permissions.requestListenAccess()
-                Permissions.openInputMonitoringSettings()
-            }
             GroupDivider()
             LabeledContent("Config file:") {
                 VStack(alignment: .leading) {

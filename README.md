@@ -6,6 +6,17 @@ While macOS Services and Shortcuts can do the same, they don’t perform as well
 
 Quick Transform solves those issues. By design, the app does one thing.
 
+## Install
+
+With [Homebrew](https://brew.sh), on a Mac with Apple silicon and macOS 26 or later:
+
+```sh
+brew tap dfernandez79/quick-transform https://github.com/dfernandez79/quick-transform
+brew install --cask dfernandez79/quick-transform/quick-transform
+```
+
+Or download the zip from [Releases](https://github.com/dfernandez79/quick-transform/releases).
+
 ## Privacy and Security Settings
 
 **Quick Transform needs accessibility access to read the text you select in other apps and write the result back.** But right now, macOS has no narrower permission that covers only reading and replacing a selection.
@@ -191,6 +202,12 @@ scripts/release.sh v1.0.0
 ```
 
 The script tests, builds, signs and notarizes that tag, and creates a draft release on GitHub to review and publish. It needs a Developer ID certificate and the [GitHub CLI](https://cli.github.com); its header explains the one-time setup.
+
+After you publish it, point the Homebrew cask at it, and commit the change to `main`. Skip this for a prerelease:
+
+```sh
+scripts/update-cask.sh v1.0.0
+```
 
 Publishing locks the tag and the zip. To check that a download is the published one:
 

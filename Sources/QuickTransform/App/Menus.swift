@@ -73,14 +73,19 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             menu.addItem(.separator())
         }
         menu.addItem(ActionMenuItem("Show Commands") { model.windows.showCommands() })
-        menu.addItem(ActionMenuItem("Edit Commands…") { model.windows.showEditCommands() })
-        menu.addItem(ActionMenuItem("Settings…", key: ",") { model.windows.showSettings() })
+        menu.addItem(ActionMenuItem("Edit Commands") { model.windows.showEditCommands() })
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem("Copy Last Result", enabled: model.coordinator.hasLastResult) { model.coordinator.copyLastResult() })
         menu.addItem(ActionMenuItem("Recent Runs…") { model.openLog(selecting: model.runLog.records.last?.id) })
-        // For troubleshooting: only when the menu is opened with ⌥ held.
-        if NSEvent.modifierFlags.contains(.option) { menu.addItem(submenu("Debug", debugItems())) }
         menu.addItem(.separator())
+        menu.addItem(ActionMenuItem("Settings…", key: ",") { model.windows.showSettings() })
+        menu.addItem(ActionMenuItem("About Quick Transform") { model.windows.showAbout() })
+        menu.addItem(.separator())
+        // For troubleshooting: only when the menu is opened with ⌥ held.
+        if NSEvent.modifierFlags.contains(.option) {
+            menu.addItem(submenu("Debug", debugItems()))
+            menu.addItem(.separator())
+        }
         menu.addItem(ActionMenuItem("Quit Quick Transform", key: "q") { NSApp.terminate(nil) })
     }
 
@@ -130,6 +135,7 @@ enum MainMenu {
             main.addItem(item)
         }
         add("Quick Transform", [
+            ActionMenuItem("About Quick Transform") { model.windows.showAbout() },
             ActionMenuItem("Settings…", key: ",") { model.windows.showSettings() },
             item("Hide Quick Transform", #selector(NSApplication.hide(_:)), "h"),
             item("Quit Quick Transform", #selector(NSApplication.terminate(_:)), "q"),

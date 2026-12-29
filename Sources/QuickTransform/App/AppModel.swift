@@ -284,6 +284,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private var logWindow: NSWindow?
     private var reviewWindow: NSWindow?
     private var onboardingWindow: NSWindow?
+    private var aboutWindow: NSWindow?
     private var onboardingState = OnboardingState()
     let logSelection = LogSelection()
     /// Where closed windows were.
@@ -311,13 +312,15 @@ final class WindowManager: NSObject, NSWindowDelegate {
             logWindow = nil
         case onboardingWindow:
             onboardingWindow = nil
+        case aboutWindow:
+            aboutWindow = nil
         case reviewWindow:
             reviewWindow = nil
         default:
             return
         }
         if editCommandsWindow == nil { model?.unloadCatalogs() }
-        if [editCommandsWindow, settingsWindow, logWindow, onboardingWindow, reviewWindow].allSatisfy({ $0 == nil }) {
+        if [editCommandsWindow, settingsWindow, logWindow, onboardingWindow, reviewWindow, aboutWindow].allSatisfy({ $0 == nil }) {
             NSApp.setActivationPolicy(.accessory)
         }
         Task {
@@ -404,6 +407,16 @@ final class WindowManager: NSObject, NSWindowDelegate {
             onboardingWindow = window
         }
         present(onboardingWindow)
+    }
+
+    func showAbout() {
+        if aboutWindow == nil {
+            let window = makeWindow(title: "About Quick Transform", size: AboutView.size, view: AboutView(), underTitleBar: true)
+            window.styleMask.subtract([.resizable, .miniaturizable])
+            window.isMovableByWindowBackground = true
+            aboutWindow = window
+        }
+        present(aboutWindow)
     }
 
     private func makeWindow(title: String, size: NSSize, view: some View, hasToolbar: Bool = false,

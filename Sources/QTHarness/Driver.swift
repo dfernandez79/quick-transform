@@ -381,6 +381,17 @@ enum Driver {
         return find(kAXMenuItemRole, title, in: item) != nil
     }
 
+    /// The menu's items from top to bottom, with "" for a divider.
+    static func menuTitles() -> [String] {
+        guard let item = openMenu(holdingOption: false) else { return [] }
+        defer {
+            press(.escape)
+            pause(ms: 300)
+        }
+        guard find(kAXMenuItemRole, "Quit Quick Transform", in: item) != nil, let menu = children(item).first else { return [] }
+        return children(menu).map { string($0, kAXTitleAttribute) ?? "" }
+    }
+
     static func chooseMenuItem(_ title: String, holdingOption: Bool = false) -> Bool {
         guard let item = openMenu(holdingOption: holdingOption),
               let entry = find(kAXMenuItemRole, title, in: item) else { return false }

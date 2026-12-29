@@ -153,7 +153,7 @@ struct OpenAICases {
         Driver.press(.returnKey)
         Driver.pause(ms: 500)
         Driver.screenshot("openai-3-invalid")
-        guard Driver.chooseMenuItem("Edit Commands…"), let editor = Driver.appWindow("Edit Commands") else { return }
+        guard Driver.chooseMenuItem("Edit Commands"), let editor = Driver.appWindow("Edit Commands") else { return }
         _ = Driver.openApp("Quick Transform")
         Driver.perform(Driver.find(kAXButtonRole, "Browse…", in: editor))
         Driver.pause(ms: 1500)

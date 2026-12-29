@@ -1,6 +1,6 @@
 #!/bin/zsh
-# Points the Homebrew cask at a published release. Commit the result to main:
-# Homebrew reads the cask from there.
+# Points the Homebrew cask at a published release. Merge the result to main with a
+# pull request: Homebrew reads the cask from there.
 #
 #   scripts/update-cask.sh <tag>         for example v1.0.0
 #
@@ -25,4 +25,4 @@ gh release verify-asset "$TAG" "$ZIP" >/dev/null || fail "GitHub doesn't confirm
 SHA="$(shasum -a 256 "$ZIP" | cut -d' ' -f1)"
 sed -i '' -E "s/^  version \".*\"/  version \"${TAG#v}\"/; s/^  sha256 \".*\"/  sha256 \"$SHA\"/" "$CASK"
 grep -qF "  version \"${TAG#v}\"" "$CASK" && grep -qF "  sha256 \"$SHA\"" "$CASK" || fail "couldn't change $CASK."
-echo "The cask now installs ${TAG#v}. Commit it to main."
+echo "The cask now installs ${TAG#v}. Merge it to main with a pull request."

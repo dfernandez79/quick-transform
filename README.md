@@ -203,7 +203,7 @@ scripts/release.sh v1.0.0
 
 The script tests, builds, signs and notarizes that tag, and creates a draft release on GitHub to review and publish. It needs a Developer ID certificate and the [GitHub CLI](https://cli.github.com); its header explains the one-time setup.
 
-After you publish it, point the Homebrew cask at it, and commit the change to `main`. Skip this for a prerelease:
+After you publish it, point the Homebrew cask at it, and merge the change to `main` with a pull request. Skip this for a prerelease:
 
 ```sh
 scripts/update-cask.sh v1.0.0

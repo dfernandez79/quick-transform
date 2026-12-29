@@ -383,7 +383,7 @@ struct ScriptCases {
         do { try ConfigFile.default.save(Config(commands: [command])) } catch { r.detail = "config: \(error)"; return r }
         Driver.pause(ms: 1000)
         r.status = .fail
-        guard Driver.chooseMenuItem("Edit Commands…"), let window = Driver.appWindow("Edit Commands") else { r.detail = "Edit Commands didn't open"; return r }
+        guard Driver.chooseMenuItem("Edit Commands"), let window = Driver.appWindow("Edit Commands") else { r.detail = "Edit Commands didn't open"; return r }
         guard let menu = Driver.find(kAXPopUpButtonRole, "Transform with", in: window) else { r.detail = "no Transform with menu"; return r }
         AXUIElementSetMessagingTimeout(menu, 0.5)
         Driver.perform(menu)
@@ -433,7 +433,7 @@ struct ScriptCases {
         var command = command(script, permissions: [.url, .network, .shell], hosts: ["example.com"], name: "Diagram")
         command.emptySelection = .useClipboard
         try? install([command], approval: .missing)
-        guard Driver.chooseMenuItem("Edit Commands…"), let window = Driver.appWindow("Edit Commands") else { return }
+        guard Driver.chooseMenuItem("Edit Commands"), let window = Driver.appWindow("Edit Commands") else { return }
         _ = Driver.openApp("Quick Transform")
         if tab == "Review" {
             Driver.perform(Driver.find(kAXButtonRole, "Review…", in: window) ?? Driver.find(kAXButtonRole, "Review", in: window))
@@ -447,7 +447,7 @@ struct ScriptCases {
     /// Not a test either: the model list, and the Settings pages.
     private static func showModels() {
         try? install([Command(name: "New Command", action: .prompt(PromptAction(provider: .openRouter, prompt: "Rewrite this for {{app}}, in the tone of {{before:5}}:\n\n{{selecton}}\n\n{{selection}}")))])
-        guard Driver.chooseMenuItem("Edit Commands…"), let window = Driver.appWindow("Edit Commands") else { return }
+        guard Driver.chooseMenuItem("Edit Commands"), let window = Driver.appWindow("Edit Commands") else { return }
         _ = Driver.openApp("Quick Transform")
         Driver.screenshot("models-1-editor")
         _ = Driver.openApp("Quick Transform") // the first screenshot's alert takes the focus, which closes a popover

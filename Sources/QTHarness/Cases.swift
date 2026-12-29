@@ -372,6 +372,34 @@ enum Cases {
         return r
     }
 
+    static func menuOrder() -> CaseResult {
+        let expected = ["Show Commands", "Edit Commands", "", "Copy Last Result", "Recent Runs…", "",
+                        "Settings…", "About Quick Transform", "", "Quit Quick Transform"]
+        let titles = Driver.menuTitles()
+        return CaseResult(target: "Menu bar", test: "items in order", status: titles == expected ? .pass : .fail,
+                          detail: titles.map { $0.isEmpty ? "—" : $0 }.joined(separator: " | "))
+    }
+
+    /// It has the version, and opens the form for a new issue in the browser.
+    static func about() -> CaseResult {
+        var r = CaseResult(target: "Menu bar", test: "About window", status: .fail, detail: "")
+        guard Driver.chooseMenuItem("About Quick Transform"), let window = Driver.appWindow("About Quick Transform") else { r.detail = "no window"; return r }
+        defer { Driver.close(window) }
+        let version = Driver.find(in: window) { Driver.string($0, kAXValueAttribute)?.hasPrefix("Version ") == true }
+            .flatMap { Driver.string($0, kAXValueAttribute) }
+        Driver.screenshot("about")
+        let browser = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://github.com")!).flatMap { Bundle(url: $0)?.bundleIdentifier }
+        let pressed = Driver.perform(Driver.find(kAXButtonRole, "Report an Issue…", in: window))
+        let opened = browser != nil && Driver.wait(20) {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05)) // or NSWorkspace doesn't notice
+            return Driver.frontmostBundleID == browser
+        }
+        if let browser { Driver.quit(browser) }
+        r.status = version != nil && pressed && opened ? .pass : .fail
+        r.detail = "\(version ?? "no version"); button pressed: \(pressed); \(browser ?? "no browser") in front: \(opened)"
+        return r
+    }
+
     /// The app is in the Dock and ⌘-Tab until its last window closes.
     static func dockIcon() -> CaseResult {
         var r = CaseResult(target: "Dock", test: "icon only with a window open", status: .fail, detail: "")
@@ -381,7 +409,7 @@ enum Cases {
             }
         }
         let before = inDock(false)
-        guard Driver.chooseMenuItem("Edit Commands…"), let edit = Driver.appWindow("Edit Commands") else { r.detail = "no Edit Commands window"; return r }
+        guard Driver.chooseMenuItem("Edit Commands"), let edit = Driver.appWindow("Edit Commands") else { r.detail = "no Edit Commands window"; return r }
         let one = inDock(true)
         Driver.screenshot("dock")
         guard Driver.chooseMenuItem("Settings…"), let settings = Driver.appWindow("General") else { r.detail = "no Settings window"; return r }

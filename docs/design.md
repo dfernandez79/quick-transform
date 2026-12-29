@@ -72,7 +72,6 @@ The pill is a small floating Liquid Glass capsule, by default at the top-center 
 | Success | ✓ · "Replaced" / "Copied to clipboard" | Fades out after about 1.2 s. |
 | Notice | ⓘ · e.g. "Focus changed. Copied to clipboard." | Fades out after about 4 s. Hovering keeps it visible. |
 | Error | ⚠ · short message · **Log** · **Retry** · **Dismiss** | Stays until the user dismisses it. Esc does not dismiss it, because the pill never takes focus. |
-
 | Not allowed | ✋ · "Quick Transform can’t access Notes yet" · **Allow…** · **Dismiss** | Allow… opens System Settings. When the user allows the app, a notice says to press the shortcut again (§8.1). |
 
 Errors have a soft red light at the edges that fades in and then dims. From one state to the next, the pill changes size smoothly while the messages cross-fade. With Reduce Motion on, both changes are instant.
@@ -85,13 +84,13 @@ The pill never activates Quick Transform, so it never steals focus or the select
 
 The menu-bar icon reflects the current state: idle, or running with an activity indicator. Its menu contains:
 
-- Show Commands, which opens the commands panel (§3.5).
-- Edit Commands… (§3.6).
-- Settings…
-- Copy Last Result.
-- Recent Runs…, which opens the log.
+- Show Commands, which opens the commands panel (§3.5), and Edit Commands (§3.6).
+- Copy Last Result, and Recent Runs…, which opens the log.
+- Settings… and About Quick Transform. The About window has the version and a button that opens GitHub's form for a new issue, with only the versions of the app and macOS filled in. Issues are public, so nothing about commands or runs goes there.
 - Debug, with a switch that pauses the shortcuts, read and write overrides for this Mac, a fake provider, and the welcome window. It only appears when the menu is opened with `⌥` held, in release builds too.
-- Quit
+- Quit Quick Transform.
+
+Above them, only when they apply: Grant Accessibility Access… and Cancel Run.
 
 ### 3.5 Commands panel
 

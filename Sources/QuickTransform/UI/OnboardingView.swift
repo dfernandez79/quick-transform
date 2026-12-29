@@ -43,7 +43,6 @@ struct OnboardingView: View {
 
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
     @Bindable var state: OnboardingState
     let close: () -> Void
     @State private var key = ""
@@ -62,7 +61,7 @@ struct OnboardingView: View {
                             .font(.system(size: iconSize, weight: .light))
                             .foregroundStyle(.tint)
                     } else {
-                        appIcon
+                        AppIcon(size: iconSize)
                     }
                 }
                 .accessibilityHidden(true)
@@ -87,16 +86,6 @@ struct OnboardingView: View {
         }
         .padding(.top, 28) // the title bar, which the content runs under
         .frame(width: Self.size.width, height: Self.size.height)
-    }
-
-    /// macOS gives an app only the light version of its icon, so the dark one is a
-    /// file made by scripts/bundle.sh. It has no margin, unlike the app's icon.
-    @ViewBuilder private var appIcon: some View {
-        if colorScheme == .dark, let dark = NSImage(named: "AppIconDark") {
-            Image(nsImage: dark).resizable().frame(width: 104, height: 104).padding((iconSize - 104) / 2)
-        } else {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: iconSize, height: iconSize)
-        }
     }
 
     private var iconSize: CGFloat {

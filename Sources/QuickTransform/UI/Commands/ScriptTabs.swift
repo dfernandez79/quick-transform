@@ -6,6 +6,7 @@ struct ScriptEditor: View {
     @Binding var script: ScriptAction
     /// Why the engine can't load the script, if it can't.
     let error: ScriptError?
+    @State private var showingReference = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -15,14 +16,68 @@ struct ScriptEditor: View {
                 Label(error.localizedDescription, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange).textSelection(.enabled)
             }
-            Text("Can use: \(available)")
-                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Text("Can use: \(available)")
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                HelpLink { showingReference.toggle() }
+                    .help("JavaScript quick reference")
+                    .accessibilityLabel("JavaScript quick reference")
+                    .popover(isPresented: $showingReference, arrowEdge: .bottom) {
+                        ScriptReferenceView(permissions: script.permissions)
+                    }
+            }
         }
     }
 
     private var available: String {
         (["input.selection", "input.date"] + script.sortedPermissions.flatMap(\.names)).joined(separator: ", ")
+    }
+}
+
+/// The signatures of what a script can use, behind the help button of the editor.
+private struct ScriptReferenceView: View {
+    let permissions: Set<Permission>
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("JavaScript quick reference").font(.headline)
+                ForEach(ScriptReference.sections, id: \.title) { section in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(section.title).font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                            Spacer()
+                            if let permission = section.permission, !permissions.contains(permission) {
+                                Text("Off. Turn it on in Behavior.").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        ForEach(section.entries, id: \.signature) { entry in
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(colored(entry.signature)).font(.system(size: 12, design: .monospaced))
+                                if let note = entry.note { Text(note).font(.callout).foregroundStyle(.secondary) }
+                            }
+                        }
+                    }
+                }
+                Text(ScriptReference.footer).font(.callout).foregroundStyle(.secondary)
+            }
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+        }
+        .frame(width: 500, height: 440)
+    }
+
+    /// With the colors of the editor.
+    private func colored(_ code: String) -> AttributedString {
+        let text = NSMutableAttributedString(string: code)
+        for token in ScriptSyntax.tokens(code) {
+            text.addAttribute(.foregroundColor, value: token.kind.color, range: token.range)
+        }
+        return (try? AttributedString(text, including: \.appKit)) ?? AttributedString(code)
     }
 }
 

@@ -71,10 +71,13 @@ struct ToolOptions {
 
 /// The arguments of each tool, checked.
 public enum ScriptTools {
+    static let modelOptions: Set = ["provider", "model", "prompt", "effort", "temperature", "maxOutputTokens"]
+    static let shellOptions: Set = ["stdin", "output"]
+    static let fetchOptions: Set = ["method", "headers", "body"]
+
     public static func modelRequest(_ arguments: [ScriptValue], kind: ResultKind) throws(ScriptError) -> (ProviderID, ModelRequest) {
         let tool = kind == .image ? "generateImage" : "generateText"
-        let options = try ToolOptions(arguments.first, tool: tool,
-                                      known: ["provider", "model", "prompt", "effort", "temperature", "maxOutputTokens"])
+        let options = try ToolOptions(arguments.first, tool: tool, known: modelOptions)
         guard let prompt = try options.string("prompt"), !prompt.isEmpty else { throw ScriptError("tools.\(tool) needs a “prompt”.") }
         let model = try options.string("model") ?? ""
         guard let provider = try options.choice("provider", ProviderID.self) else {
@@ -131,7 +134,7 @@ public enum ScriptTools {
     public static func shellCall(_ arguments: [ScriptValue]) throws(ScriptError) -> ShellCall {
         guard case .string(let command)? = arguments.first, !command.isEmpty else { throw ScriptError("tools.shell needs a command.") }
         guard !command.contains("\0") else { throw ScriptError("tools.shell commands can’t contain null bytes. Pass text via “stdin”.") }
-        let options = try ToolOptions(arguments.dropFirst().first, tool: "shell", known: ["stdin", "output"])
+        let options = try ToolOptions(arguments.dropFirst().first, tool: "shell", known: shellOptions)
         return ShellCall(command: command, stdin: try options.data("stdin") ?? Data(),
                          bytes: try options.choice("output", ShellOutput.self) == .bytes)
     }
@@ -145,7 +148,7 @@ public enum ScriptTools {
 
     public static func fetchRequest(_ arguments: [ScriptValue]) throws(ScriptError) -> ScriptFetch.Request {
         guard case .string(let url)? = arguments.first else { throw ScriptError("tools.fetch needs an address.") }
-        let options = try ToolOptions(arguments.dropFirst().first, tool: "fetch", known: ["method", "headers", "body"])
+        let options = try ToolOptions(arguments.dropFirst().first, tool: "fetch", known: fetchOptions)
         var request = ScriptFetch.Request(url: url)
         request.body = try options.data("body")
         request.method = try options.string("method")?.uppercased() ?? "GET"

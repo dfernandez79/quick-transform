@@ -157,7 +157,7 @@ final class PromptInserter {
     }
 }
 
-private extension ScriptSyntax.Kind {
+extension ScriptSyntax.Kind {
     var color: NSColor {
         switch self {
         case .keyword: .systemPurple

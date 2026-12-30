@@ -291,6 +291,33 @@ struct ScriptToolsTests {
     }
 }
 
+@Suite("Quick reference")
+struct ScriptReferenceTests {
+    func signatures(_ permission: Permission?) -> String {
+        ScriptReference.sections.filter { $0.permission == permission }.flatMap(\.entries).map(\.signature).joined(separator: "\n")
+    }
+
+    @Test(arguments: Permission.allCases) func hasEveryName(of permission: Permission) {
+        let text = signatures(permission)
+        #expect(Set(text.matches(of: /(?:input|tools)\.\w+/).map { String($0.output) }) == Set(permission.names))
+    }
+
+    @Test func hasEveryOption() {
+        for (permission, tool, options) in [(Permission.models, "generateText", ScriptTools.modelOptions),
+                                            (.network, "fetch", ScriptTools.fetchOptions), (.shell, "shell", ScriptTools.shellOptions)] {
+            let entry = ScriptReference.sections.first { $0.permission == permission }?.entries.first { $0.signature.hasPrefix("tools.\(tool)(") }
+            let listed = entry?.signature.matches(of: /\n  (\w+)\??:/).map { String($0.output.1) } ?? []
+            #expect(Set(listed) == options, "\(tool)")
+        }
+    }
+
+    /// The view tells them apart by these.
+    @Test func titlesAndSignaturesAreUnique() {
+        #expect(Set(ScriptReference.sections.map(\.title)).count == ScriptReference.sections.count)
+        for section in ScriptReference.sections { #expect(Set(section.entries.map(\.signature)).count == section.entries.count) }
+    }
+}
+
 @Suite("Approval of a command inside another")
 struct NestedApprovalTests {
     let waiting = Command(name: "Nested", action: .script(ScriptAction()))

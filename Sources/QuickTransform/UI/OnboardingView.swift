@@ -81,7 +81,7 @@ struct OnboardingView: View {
 
     /// Only for macOS 27.3's settings, which older versions don't have.
     private var showsVideo: Bool {
-        state.page == .accessibility && model.access == .none && Permissions.canChooseApps
+        state.page == .accessibility && model.access == .none && Permissions.canChooseApps && OnboardingVideo.url != nil
     }
 
     private var icon: some View {

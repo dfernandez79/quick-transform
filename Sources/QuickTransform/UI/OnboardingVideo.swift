@@ -5,14 +5,15 @@ import SwiftUI
 /// Hidden from VoiceOver: the steps next to it say the same.
 struct OnboardingVideo: View {
     static let size = CGSize(width: 400, height: 250)
+    /// Nil if the app was built without the video, such as with `swift run`.
+    static var url: URL? { Bundle.main.url(forResource: "AllowAccess", withExtension: "mp4") }
 
     @State private var playing: Bool
     private let url: URL
 
-    /// Nil if the app was built without the video, such as with `swift run`.
     /// With Reduce Motion it waits for a click.
     init?(reduceMotion: Bool) {
-        guard let url = Bundle.main.url(forResource: "AllowAccess", withExtension: "mp4") else { return nil }
+        guard let url = Self.url else { return nil }
         self.url = url
         _playing = State(initialValue: !reduceMotion)
     }

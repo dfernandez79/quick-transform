@@ -39,7 +39,7 @@ final class OnboardingState {
 /// The first-run wizard: permissions, an optional key, a first try.
 /// Every page can be skipped.
 struct OnboardingView: View {
-    static let size = CGSize(width: 560, height: 500)
+    static let size = CGSize(width: 560, height: 580)
 
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -55,16 +55,7 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 18) {
-                Group {
-                    if let symbol = state.page.symbol {
-                        Image(systemName: symbol)
-                            .font(.system(size: iconSize, weight: .light))
-                            .foregroundStyle(.tint)
-                    } else {
-                        AppIcon(size: iconSize)
-                    }
-                }
-                .accessibilityHidden(true)
+                if !showsVideo { icon }
                 VStack(spacing: 8) {
                     Text(state.page.title)
                         .font(.system(size: state.page == .welcome ? 28 : 24, weight: .bold))
@@ -86,6 +77,24 @@ struct OnboardingView: View {
         }
         .padding(.top, 28) // the title bar, which the content runs under
         .frame(width: Self.size.width, height: Self.size.height)
+    }
+
+    /// Only for macOS 27.3's settings, which older versions don't have.
+    private var showsVideo: Bool {
+        state.page == .accessibility && model.access == .none && Permissions.canChooseApps
+    }
+
+    private var icon: some View {
+        Group {
+            if let symbol = state.page.symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: iconSize, weight: .light))
+                    .foregroundStyle(.tint)
+            } else {
+                AppIcon(size: iconSize)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     private var iconSize: CGFloat {
@@ -131,7 +140,10 @@ struct OnboardingView: View {
             }
         case .none:
             VStack(spacing: 14) {
-                if Permissions.canChooseApps { chooseAppsSteps }
+                if Permissions.canChooseApps {
+                    OnboardingVideo(reduceMotion: reduceMotion)
+                    chooseAppsSteps
+                }
                 HStack(spacing: 10) {
                     Button("Open System Settings") { Permissions.request() }
                         .buttonStyle(.borderedProminent)

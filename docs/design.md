@@ -416,6 +416,7 @@ export default async function (input, tools) {
 
 **Access to only some apps.** From macOS 27.3 the user can allow all apps ("Override System Protections", with a long warning) or choose them. The app works with either and recommends choosing ([ADR 4](adr/0004-work-with-access-to-chosen-apps.md)).
 
+- The wizard shows a silent video of these steps (`Resources/AllowAccess.mp4`), with the same steps in writing. It only shows from macOS 27.3, because older versions have other settings, and only until access is granted. A click pauses it, and with Reduce Motion it doesn't start by itself. It was recorded in a test VM, so it has nobody's data. Record it again if Apple changes that screen.
 - `AXIsProcessTrusted()` is true with a single app allowed. `kAXTrustedCheckOptionTargetBundleIdentifier` tells about one app, or about all of them. There is no way to list the allowed ones.
 - At the start of a run the app tries to use the target, and stops on `kAXErrorAPIDisabled`. It doesn't only check: with "Ask First", macOS asks the user when something tries.
 - **Allow…** asks for that app and opens System Settings. macOS shows no dialog for this. While the pill is up, the app checks every second, for up to 5 minutes, and then says to press the shortcut again. It doesn't run the command by itself, because the selection may be another by then. No restart is needed.

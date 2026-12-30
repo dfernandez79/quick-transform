@@ -11,6 +11,8 @@
 
 [Install](#install) · [Configuration](#configuration) · [Scripts](#scripts) · [Development](#development) · [Releases](https://github.com/dfernandez79/quick-transform/releases)
 
+<img src="docs/images/demo.gif" width="704" alt="In TextEdit, a shortcut opens a list of commands. The first one fixes the spelling and grammar of the selected text. Another shortcut turns three lines into a checklist.">
+
 </div>
 
 ## How it works

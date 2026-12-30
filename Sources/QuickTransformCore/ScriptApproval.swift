@@ -44,6 +44,12 @@ public struct ScriptApprovals: Codable, Sendable, Equatable {
                                                     emptySelection: command.emptySelection)
     }
 
+    /// Call when the app writes a new config.json. The starter scripts come from the
+    /// app, so they are approved from its own copy, never from what a file says.
+    public mutating func approveStarterCommands() {
+        Config.starter.commands.forEach { approve($0) }
+    }
+
     /// What the script asks for that it didn't have when it was last approved. Nil
     /// if this command was never approved.
     public func newPermissions(_ action: ScriptAction, for id: UUID) -> Set<Permission>? {

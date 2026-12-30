@@ -12,4 +12,5 @@ config.json is meant to be shared, for example in public dotfiles, and the app r
 - Any of these that changes outside the app must be approved again before the script runs.
 - "When nothing is selected" is part of it because it can give the script the clipboard, without the clipboard permission.
 - Editing in the app keeps an existing approval. It never creates one for a script that is waiting for approval, or a single keystroke would approve changes the user has not reviewed.
+- The starter scripts are approved when the app creates config.json. They come with the app and ask for no permissions, and the approval uses the app's own copy, not the file.
 - This protects against a changed config file. It does not protect against software already running as the user, which could change the approvals too.

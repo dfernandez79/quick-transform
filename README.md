@@ -45,7 +45,7 @@ A minimal config file with one command:
       "name": "Shout",
       "shortcut": {
         "keyCode": 42,
-        "modifiers": ["control", "option", "shift", "command"],
+        "modifiers": ["control", "option"],
         "key": "\\"
       },
       "action": {

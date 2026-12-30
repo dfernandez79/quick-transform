@@ -48,10 +48,10 @@ public struct KeyCombo: Hashable, Sendable, Codable {
         modifiers.symbols + (key ?? KeyCodeNames.name(for: keyCode))
     }
 
-    /// The keys to draw as keycaps. All four modifiers together are one Hyper
-    /// key (✦). This is display only: config.json still stores the modifiers.
-    public var keycaps: [Keycap] {
-        let modifierCaps: [Keycap] = modifiers == .hyper
+    /// The keys to draw as keycaps. With `hyperSymbol`, all four modifiers together
+    /// are one Hyper key (✦). This is display only: config.json still stores the modifiers.
+    public func keycaps(hyperSymbol: Bool) -> [Keycap] {
+        let modifierCaps: [Keycap] = hyperSymbol && modifiers == .hyper
             ? [.hyper]
             : Modifiers.named.filter { modifiers.contains($0.0) }.map { .key($0.2) }
         return modifierCaps + [.key(key ?? KeyCodeNames.name(for: keyCode))]
@@ -103,7 +103,7 @@ public struct KeyCombo: Hashable, Sendable, Codable {
 
 /// One drawn key of a shortcut.
 public enum Keycap: Hashable, Sendable {
-    /// ⌃⌥⇧⌘ held together, drawn as ✦.
+    /// ⌃⌥⇧⌘ held together, drawn as ✦ when the user chose so.
     case hyper
     case key(String)
 }

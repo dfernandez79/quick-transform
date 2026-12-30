@@ -354,6 +354,15 @@ struct GeneralPage: View {
                     set: { position in model.store.update { $0.settings.pillPosition = position } }))
             }
             GroupDivider()
+            LabeledContent("Hyper key:") {
+                VStack(alignment: .leading) {
+                    Toggle("Show ⌃⌥⇧⌘ as ✦", isOn: Binding(
+                        get: { model.store.fileSettings.showHyperSymbol },
+                        set: { on in model.store.update { $0.settings.showHyperSymbol = on } }))
+                    Hint("For a Hyper or Meta key set up in another app, such as Raycast or BetterTouchTool. This only changes how shortcuts look.")
+                }
+            }
+            GroupDivider()
             AccessRow(access: model.access)
             GroupDivider()
             LabeledContent("Config file:") {

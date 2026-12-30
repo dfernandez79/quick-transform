@@ -63,8 +63,9 @@ struct CommandListTests {
     }
 
     @Test func hyperIsOneKeycapOnlyWithAllFourModifiers() {
-        #expect(hyper.keycaps == [.hyper, .key("\\")])
-        #expect(optionS.keycaps == [.key("⌃"), .key("⌥"), .key("S")])
+        #expect(hyper.keycaps(hyperSymbol: true) == [.hyper, .key("\\")])
+        #expect(hyper.keycaps(hyperSymbol: false) == [.key("⌃"), .key("⌥"), .key("⇧"), .key("⌘"), .key("\\")])
+        #expect(optionS.keycaps(hyperSymbol: true) == [.key("⌃"), .key("⌥"), .key("S")])
         #expect(hyper.spokenDescription == "Control Option Shift Command Backslash")
         #expect(hyper.displayString == "⌃⌥⇧⌘\\")
     }

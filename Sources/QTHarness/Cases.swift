@@ -355,25 +355,27 @@ enum Cases {
         return r
     }
 
-    /// The Debug menu shows only with ⌥, and opens the welcome window.
+    /// Run Log, Pause Shortcuts and Debug show only with ⌥, next to each other. Debug opens the welcome window.
     static func debugMenu() -> CaseResult {
-        var r = CaseResult(target: "Menu bar", test: "Debug menu only with ⌥", status: .fail, detail: "")
+        var r = CaseResult(target: "Menu bar", test: "Run Log, Pause Shortcuts and Debug only with ⌥", status: .fail, detail: "")
         let quit = Driver.menuHas("Quit Quick Transform") // it did open
-        let without = Driver.menuHas("Debug") || Driver.menuHas("Pause Shortcuts")
-        let with = Driver.menuHas("Debug", holdingOption: true) && Driver.menuHas("Pause Shortcuts", holdingOption: true)
-        let after = Driver.menuHas("Debug")
+        let items = ["Run Log…", "Pause Shortcuts", "Debug"]
+        let without = items.contains { Driver.menuHas($0) }
+        let titles = Driver.menuTitles(holdingOption: true)
+        let with = Array(titles.suffix(6)) == [""] + items + ["", "Quit Quick Transform"]
+        let after = items.contains { Driver.menuHas($0) }
         let window = Driver.chooseMenuItem("Show Welcome Window…", holdingOption: true) ? Driver.appWindow("Welcome to Quick Transform") : nil
         let welcome = window != nil
         // Not ⌘W: macOS may leave another app in front, and it would get the keys.
         let front = Driver.frontmostBundleID ?? "none"
         if let window { Driver.close(window) }
         r.status = quit && !without && with && !after && welcome ? .pass : .fail
-        r.detail = "menu opened: \(quit); Debug without ⌥: \(without), with ⌥: \(with), without it again: \(after); welcome window: \(welcome), app in front: \(front)"
+        r.detail = "menu opened: \(quit); shown without ⌥: \(without), in order with ⌥: \(with), without it again: \(after); welcome window: \(welcome), app in front: \(front)"
         return r
     }
 
     static func menuOrder() -> CaseResult {
-        let expected = ["Show Commands", "Edit Commands", "", "Copy Last Result", "Recent Runs…", "",
+        let expected = ["Show Commands", "Edit Commands", "", "Copy Last Result", "",
                         "Settings…", "About Quick Transform", "", "Quit Quick Transform"]
         let titles = Driver.menuTitles()
         return CaseResult(target: "Menu bar", test: "items in order", status: titles == expected ? .pass : .fail,

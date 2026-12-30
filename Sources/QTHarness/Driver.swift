@@ -6,7 +6,7 @@ import CoreGraphics
 ///
 /// Events come from the HID-state source, like a person typing. Chords never
 /// leave a modifier logically held: modifiers ride on the key event's flags,
-/// and no modifier key-down is ever posted. Opening the Debug menu is the one
+/// and no modifier key-down is ever posted. Opening the menu with ⌥ is the one
 /// exception (`openMenu`).
 enum Driver {
     // The harness is single-threaded.
@@ -352,7 +352,7 @@ enum Driver {
         el.map { AXUIElementPerformAction($0, kAXPressAction as CFString) == .success } ?? false
     }
 
-    /// Opens Quick Transform's menu bar menu. With ⌥ held it has the Debug submenu.
+    /// Opens Quick Transform's menu bar menu. With ⌥ held it also has the troubleshooting items.
     private static func openMenu(holdingOption: Bool) -> AXUIElement? {
         guard let app = appElement("com.diegoux.quicktransform"), let bar = attr(app, "AXExtrasMenuBar"),
               let item = children(bar as! AXUIElement).first else { return nil }
@@ -382,8 +382,8 @@ enum Driver {
     }
 
     /// The menu's items from top to bottom, with "" for a divider.
-    static func menuTitles() -> [String] {
-        guard let item = openMenu(holdingOption: false) else { return [] }
+    static func menuTitles(holdingOption: Bool = false) -> [String] {
+        guard let item = openMenu(holdingOption: holdingOption) else { return [] }
         defer {
             press(.escape)
             pause(ms: 300)

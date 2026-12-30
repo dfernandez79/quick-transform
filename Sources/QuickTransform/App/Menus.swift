@@ -76,13 +76,15 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.addItem(ActionMenuItem("Edit Commands") { model.windows.showEditCommands() })
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem("Copy Last Result", enabled: model.coordinator.hasLastResult) { model.coordinator.copyLastResult() })
-        menu.addItem(ActionMenuItem("Recent Runs…") { model.openLog(selecting: model.runLog.records.last?.id) })
         menu.addItem(.separator())
         menu.addItem(ActionMenuItem("Settings…", key: ",") { model.windows.showSettings() })
         menu.addItem(ActionMenuItem("About Quick Transform") { model.windows.showAbout() })
         menu.addItem(.separator())
         // For troubleshooting: only when the menu is opened with ⌥ held.
         if NSEvent.modifierFlags.contains(.option) {
+            let paused = model.local.shortcutsPaused
+            menu.addItem(ActionMenuItem("Run Log…") { model.openLog(selecting: model.runLog.records.last?.id) })
+            menu.addItem(ActionMenuItem("Pause Shortcuts", checked: paused) { model.setPaused(!paused) })
             menu.addItem(submenu("Debug", debugItems()))
             menu.addItem(.separator())
         }
@@ -90,14 +92,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     private func debugItems() -> [NSMenuItem] {
-        let (model, local, coordinator, windows) = (model, model.local, model.coordinator, model.windows)
-        let paused = local.shortcutsPaused
+        let (local, coordinator, windows) = (model.local, model.coordinator, model.windows)
         // Read and write methods apply to this Mac only: never written to config.json.
         let read: [(String, ReadMethod?)] = [("From config.json", nil), ("AX, then ⌘C", .auto), ("Always ⌘C", .copy)]
         let write: [(String, WriteMethod?)] = [("From config.json", nil), ("Paste (⌘V)", .paste), ("AX write", .axWrite)]
         return [
-            ActionMenuItem("Pause Shortcuts", checked: paused) { model.setPaused(!paused) },
-            .separator(),
             submenu("Read Method", read.map { title, method in
                 ActionMenuItem(title, checked: local.debugReadMethod == method) { local.debugReadMethod = method }
             }),

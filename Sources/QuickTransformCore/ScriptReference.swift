@@ -53,7 +53,8 @@ public enum ScriptReference {
               provider: \(choices(ProviderID.allCases)),
               model: string,
               prompt: string,
-              effort?: \(choices(ReasoningEffort.allCases)),
+              effort?: \(choices(ReasoningEffort.allCases.prefix(4))) |
+                \(choices(ReasoningEffort.allCases.dropFirst(4))),
               temperature?: number,
               maxOutputTokens?: number,
             }): Promise<string>
@@ -96,7 +97,7 @@ public enum ScriptReference {
         }
     }
 
-    private static func choices<T: RawRepresentable>(_ values: [T]) -> String where T.RawValue == String {
+    private static func choices<T: RawRepresentable>(_ values: some Sequence<T>) -> String where T.RawValue == String {
         values.map { "\"\($0.rawValue)\"" }.joined(separator: " | ")
     }
 }

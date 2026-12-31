@@ -32,6 +32,7 @@ cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
 cp "$ROOT/Sources/CQuickJS/LICENSE" "$APP/Contents/Resources/LICENSE-QuickJS-ng.txt"
 cp "$ROOT/Resources/MenuBarIcon.pdf" "$APP/Contents/Resources/MenuBarIcon.pdf"
+cp "$ROOT/Resources/AllowAccess.mp4" "$APP/Contents/Resources/AllowAccess.mp4"
 # Writes Assets.car and AppIcon.icns. Info.plist already has the icon keys, but
 # actool insists on writing its partial plist somewhere.
 xcrun actool "$ROOT/Resources/AppIcon.icon" \

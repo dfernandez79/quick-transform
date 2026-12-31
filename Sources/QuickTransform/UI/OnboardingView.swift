@@ -39,7 +39,7 @@ final class OnboardingState {
 /// The first-run wizard: permissions, an optional key, a first try.
 /// Every page can be skipped.
 struct OnboardingView: View {
-    static let size = CGSize(width: 560, height: 500)
+    static let size = CGSize(width: 560, height: 580)
 
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -55,16 +55,7 @@ struct OnboardingView: View {
     var body: some View {
         VStack(spacing: 0) {
             VStack(spacing: 18) {
-                Group {
-                    if let symbol = state.page.symbol {
-                        Image(systemName: symbol)
-                            .font(.system(size: iconSize, weight: .light))
-                            .foregroundStyle(.tint)
-                    } else {
-                        AppIcon(size: iconSize)
-                    }
-                }
-                .accessibilityHidden(true)
+                if !showsVideo { icon }
                 VStack(spacing: 8) {
                     Text(state.page.title)
                         .font(.system(size: state.page == .welcome ? 28 : 24, weight: .bold))
@@ -88,6 +79,24 @@ struct OnboardingView: View {
         .frame(width: Self.size.width, height: Self.size.height)
     }
 
+    /// Only for macOS 27.3's settings, which older versions don't have.
+    private var showsVideo: Bool {
+        state.page == .accessibility && model.access == .none && Permissions.canChooseApps && OnboardingVideo.url != nil
+    }
+
+    private var icon: some View {
+        Group {
+            if let symbol = state.page.symbol {
+                Image(systemName: symbol)
+                    .font(.system(size: iconSize, weight: .light))
+                    .foregroundStyle(.tint)
+            } else {
+                AppIcon(size: iconSize)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
     private var iconSize: CGFloat {
         switch state.page {
         case .welcome: 128
@@ -103,7 +112,7 @@ struct OnboardingView: View {
         case .welcome:
             Text("Select text in any app, press a shortcut, and transform it on the fly.")
         case .accessibility:
-            Text("Quick Transform uses macOS Accessibility to read selected text and paste the results. Nothing is monitored outside a run.")
+            Text("Quick Transform uses macOS Accessibility to read selected text and paste results.")
         case .key:
             Text("Optional. Starter commands run on-device with Apple Intelligence. Add a key to use models from OpenRouter or OpenAI.")
         case .tryIt:
@@ -131,7 +140,10 @@ struct OnboardingView: View {
             }
         case .none:
             VStack(spacing: 14) {
-                if Permissions.canChooseApps { chooseAppsSteps }
+                if Permissions.canChooseApps {
+                    OnboardingVideo(reduceMotion: reduceMotion)
+                    chooseAppsSteps
+                }
                 HStack(spacing: 10) {
                     Button("Open System Settings") { Permissions.request() }
                         .buttonStyle(.borderedProminent)
@@ -148,7 +160,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 5) {
             Text("1. Click **+** and pick Quick Transform.")
             Text("2. Click **Choose Apps**, and add the apps where you write.")
-            Text("**Override System Protections** also works. It allows every app, after a longer warning.")
+            Text("**Override System Protections** works too. It grants the app every permission, including ones it doesn’t need.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

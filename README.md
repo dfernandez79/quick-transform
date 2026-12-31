@@ -1,10 +1,31 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/icon-dark.png">
+  <img src="docs/images/icon-light.png" width="128" height="128" alt="Quick Transform icon">
+</picture>
+
 # Quick Transform
 
-Quick Transform is a macOS menu-bar app that lets you transform selected text with an LLM or JavaScript.
+**Transform the text you select in any Mac app, with an LLM or JavaScript.**
 
-While macOS Services and Shortcuts can do the same, they don’t perform as well in practice: global shortcuts stop working for no apparent reason, the Services menu option is sometimes unavailable, and shortcut execution provides no feedback.
+[Install](#install) · [Configuration](#configuration) · [Scripts](#scripts) · [Development](#development) · [Releases](https://github.com/dfernandez79/quick-transform/releases)
 
-Quick Transform solves those issues. By design, the app does one thing.
+<img src="docs/images/demo.gif" width="704" alt="In TextEdit, a shortcut opens a list of commands. The first one fixes the spelling and grammar of the selected text. Another shortcut turns three lines into a checklist.">
+
+</div>
+
+## How it works
+
+1. **Select text**
+2. **Press a shortcut.** When multiple commands share a shortcut, the app displays a list: select the command with a number, the arrow keys, or a click.
+3. **Get the result.** It replaces the selection or places it in the clipboard.
+
+Commands are either a prompt for an AI model (Apple Intelligence on your Mac, OpenRouter, OpenAI, or a compatible server) or a JavaScript script.
+
+### Why not macOS Shortcuts?
+
+While macOS Services and Shortcuts can do the same, they don’t perform as well in practice: global shortcuts stop working for no apparent reason, the Services menu option is sometimes unavailable, and shortcut execution provides no feedback. Quick Transform addresses those issues.
 
 ## Install
 

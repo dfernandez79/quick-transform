@@ -55,12 +55,14 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// from the built-ins are written to config.json.
     public var appOverrides: [String: AppOverride]
     public var saveImagesToDownloads: Bool
+    /// Draw ⌃⌥⇧⌘ as ✦, unless the user turned it off. Display only.
+    public var showHyperSymbol: Bool
 
     public init(pillPosition: PillPosition = .topCenter, defaultReadMethod: ReadMethod = .auto,
                 defaultWriteMethod: WriteMethod = .paste, copyTimeoutMs: Int = 400,
                 pasteRestoreDelayMs: Int = 300, modifierReleaseTimeoutMs: Int = 500,
                 appOverrides: [String: AppOverride] = AppSettings.builtInOverrides,
-                saveImagesToDownloads: Bool = false) {
+                saveImagesToDownloads: Bool = false, showHyperSymbol: Bool = true) {
         self.pillPosition = pillPosition
         self.defaultReadMethod = defaultReadMethod
         self.defaultWriteMethod = defaultWriteMethod
@@ -69,6 +71,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         self.modifierReleaseTimeoutMs = modifierReleaseTimeoutMs
         self.appOverrides = appOverrides
         self.saveImagesToDownloads = saveImagesToDownloads
+        self.showHyperSymbol = showHyperSymbol
     }
 
     /// Terminal emulators are clipboard-only: pasting multi-line output into
@@ -111,7 +114,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case pillPosition, defaultReadMethod, defaultWriteMethod, copyTimeoutMs, pasteRestoreDelayMs,
-             modifierReleaseTimeoutMs, appOverrides, saveImagesToDownloads
+             modifierReleaseTimeoutMs, appOverrides, saveImagesToDownloads, showHyperSymbol
     }
 
     public init(from decoder: Decoder) throws {
@@ -126,6 +129,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         let fileOverrides = try c.decodeIfPresent([String: AppOverride].self, forKey: .appOverrides) ?? [:]
         appOverrides = Self.builtInOverrides.merging(fileOverrides) { _, user in user }
         saveImagesToDownloads = try c.decodeIfPresent(Bool.self, forKey: .saveImagesToDownloads) ?? false
+        showHyperSymbol = try c.decodeIfPresent(Bool.self, forKey: .showHyperSymbol) ?? true
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -139,6 +143,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         let userOverrides = userAppOverrides
         if !userOverrides.isEmpty { try c.encode(userOverrides, forKey: .appOverrides) }
         try c.encode(saveImagesToDownloads, forKey: .saveImagesToDownloads)
+        try c.encode(showHyperSymbol, forKey: .showHyperSymbol)
     }
 
     /// The overrides the user added or changed, i.e. what config.json stores.

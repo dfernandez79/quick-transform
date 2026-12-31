@@ -218,7 +218,6 @@ struct OnboardingView: View {
                 HStack(spacing: 6) {
                     Text("With this text selected, press")
                     KeycapsView(combo: combo)
-                    if combo.modifiers == .hyper { Text("(✦ is ⌃⌥⇧⌘)").foregroundStyle(.secondary) }
                 }
                 if commands.count > 1 {
                     Text("Press a number or use ↑, ↓, and Return to select a command.")

@@ -1,13 +1,14 @@
 import QuickTransformCore
 import SwiftUI
 
-/// A shortcut drawn as one small key per keystroke, with ✦ for ⌃⌥⇧⌘.
+/// A shortcut drawn as one small key per keystroke, with ✦ for ⌃⌥⇧⌘ if Settings says so.
 struct KeycapsView: View {
+    @Environment(AppModel.self) private var model
     let combo: KeyCombo
 
     var body: some View {
         HStack(spacing: 3) {
-            ForEach(Array(combo.keycaps.enumerated()), id: \.offset) { _, cap in
+            ForEach(Array(combo.keycaps(hyperSymbol: model.store.fileSettings.showHyperSymbol).enumerated()), id: \.offset) { _, cap in
                 KeycapView(cap: cap)
             }
         }

@@ -49,6 +49,14 @@ struct ConfigTests {
         #expect(config.settings.isClipboardOnly("com.apple.Terminal"))
     }
 
+    @Test func hyperSymbolIsOnUntilTurnedOff() throws {
+        let codec = ConfigCodec.standard
+        #expect(try codec.decode(Data(#"{ "settings": {} }"#.utf8)).settings.showHyperSymbol)
+        let off = try codec.decode(Data(#"{ "settings": { "showHyperSymbol": false } }"#.utf8))
+        #expect(!off.settings.showHyperSymbol)
+        #expect(try codec.decode(codec.encode(off)) == off)
+    }
+
     @Test func fractionalTimeoutDecodes() throws {
         let json = #"{ "commands": [ { "name": "x", "timeoutSeconds": 2.5, "action": { "type": "prompt", "provider": "appleOnDevice" } } ] }"#
         let cmd = try #require(try ConfigCodec.standard.decode(Data(json.utf8)).commands.first)

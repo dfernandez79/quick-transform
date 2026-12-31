@@ -1,7 +1,7 @@
 # scripts/update-cask.sh sets the version and sha256 after each release.
 cask "quick-transform" do
-  version "1.0.0"
-  sha256 "9aac9f478a99553be010b128e8dd1256be160a0c54ab0b1e6bcc979319a83c0e"
+  version "1.1.0"
+  sha256 "6751d712966a62cd30722cb552225a5f79b3703cfdd2cef6a80a7a671f676d28"
 
   url "https://github.com/dfernandez79/quick-transform/releases/download/v#{version}/Quick-Transform-#{version}.zip"
   name "Quick Transform"

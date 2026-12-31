@@ -112,7 +112,7 @@ struct OnboardingView: View {
         case .welcome:
             Text("Select text in any app, press a shortcut, and transform it on the fly.")
         case .accessibility:
-            Text("Quick Transform uses macOS Accessibility to read selected text and paste the results. Nothing is monitored outside a run.")
+            Text("Quick Transform uses macOS Accessibility to read selected text and paste results.")
         case .key:
             Text("Optional. Starter commands run on-device with Apple Intelligence. Add a key to use models from OpenRouter or OpenAI.")
         case .tryIt:
@@ -160,7 +160,7 @@ struct OnboardingView: View {
         VStack(alignment: .leading, spacing: 5) {
             Text("1. Click **+** and pick Quick Transform.")
             Text("2. Click **Choose Apps**, and add the apps where you write.")
-            Text("**Override System Protections** also works. It allows every app, after a longer warning.")
+            Text("**Override System Protections** works too. It grants the app every permission, including ones it doesn’t need.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

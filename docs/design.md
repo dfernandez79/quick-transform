@@ -97,7 +97,7 @@ Above them, only when they apply: Grant Accessibility Access… and Cancel Run.
 A small floating utility window that lists the enabled commands.
 
 - **Groups.** A divider that ends in the shortcut sits above the commands that share it. A command's digit is on the right of its row. A command alone on its shortcut has no digit, because the shortcut runs it directly. Commands without a shortcut come last.
-- **Keycaps.** Shortcuts are drawn one key at a time. `⌃⌥⇧⌘` together can be drawn as `✦` (Hyper, which some tools call Meta). It is off by default, because the symbol means nothing without a Hyper key, and it is turned on in Settings. This is display only: `config.json` stores the four modifiers, and mapping a key to them is left to other apps.
+- **Keycaps.** Shortcuts are drawn one key at a time. `⌃⌥⇧⌘` together are drawn as `✦` (Hyper, which some tools call Meta or Super). It is on by default, and Settings can turn it off to show the four modifiers. This is display only: `config.json` stores the four modifiers, and mapping a key to them is left to other apps.
 - **Running.** Click a command to run it on the current selection, or drag text onto it.
 - **Dropped text** replaces the original only when it is exactly the frontmost app's selection, as read over AX. Otherwise the result is copied, because there is no known place to write it.
 - **Size.** The height fits the commands up to a maximum, then the list scrolls. The top edge stays where the user put it.

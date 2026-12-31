@@ -49,12 +49,12 @@ struct ConfigTests {
         #expect(config.settings.isClipboardOnly("com.apple.Terminal"))
     }
 
-    @Test func hyperSymbolIsOffUntilTurnedOn() throws {
+    @Test func hyperSymbolIsOnUntilTurnedOff() throws {
         let codec = ConfigCodec.standard
-        #expect(try !codec.decode(Data(#"{ "settings": {} }"#.utf8)).settings.showHyperSymbol)
-        let on = try codec.decode(Data(#"{ "settings": { "showHyperSymbol": true } }"#.utf8))
-        #expect(on.settings.showHyperSymbol)
-        #expect(try codec.decode(codec.encode(on)) == on)
+        #expect(try codec.decode(Data(#"{ "settings": {} }"#.utf8)).settings.showHyperSymbol)
+        let off = try codec.decode(Data(#"{ "settings": { "showHyperSymbol": false } }"#.utf8))
+        #expect(!off.settings.showHyperSymbol)
+        #expect(try codec.decode(codec.encode(off)) == off)
     }
 
     @Test func fractionalTimeoutDecodes() throws {

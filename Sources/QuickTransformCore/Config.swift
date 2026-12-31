@@ -55,14 +55,14 @@ public struct AppSettings: Codable, Sendable, Equatable {
     /// from the built-ins are written to config.json.
     public var appOverrides: [String: AppOverride]
     public var saveImagesToDownloads: Bool
-    /// Draw ⌃⌥⇧⌘ as ✦, for people whose keyboard has a Hyper key. Display only.
+    /// Draw ⌃⌥⇧⌘ as ✦, unless the user turned it off. Display only.
     public var showHyperSymbol: Bool
 
     public init(pillPosition: PillPosition = .topCenter, defaultReadMethod: ReadMethod = .auto,
                 defaultWriteMethod: WriteMethod = .paste, copyTimeoutMs: Int = 400,
                 pasteRestoreDelayMs: Int = 300, modifierReleaseTimeoutMs: Int = 500,
                 appOverrides: [String: AppOverride] = AppSettings.builtInOverrides,
-                saveImagesToDownloads: Bool = false, showHyperSymbol: Bool = false) {
+                saveImagesToDownloads: Bool = false, showHyperSymbol: Bool = true) {
         self.pillPosition = pillPosition
         self.defaultReadMethod = defaultReadMethod
         self.defaultWriteMethod = defaultWriteMethod
@@ -129,7 +129,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         let fileOverrides = try c.decodeIfPresent([String: AppOverride].self, forKey: .appOverrides) ?? [:]
         appOverrides = Self.builtInOverrides.merging(fileOverrides) { _, user in user }
         saveImagesToDownloads = try c.decodeIfPresent(Bool.self, forKey: .saveImagesToDownloads) ?? false
-        showHyperSymbol = try c.decodeIfPresent(Bool.self, forKey: .showHyperSymbol) ?? false
+        showHyperSymbol = try c.decodeIfPresent(Bool.self, forKey: .showHyperSymbol) ?? true
     }
 
     public func encode(to encoder: Encoder) throws {

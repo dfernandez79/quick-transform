@@ -359,7 +359,7 @@ struct GeneralPage: View {
                     Toggle("Show ⌃⌥⇧⌘ as ✦", isOn: Binding(
                         get: { model.store.fileSettings.showHyperSymbol },
                         set: { on in model.store.update { $0.settings.showHyperSymbol = on } }))
-                    Hint("For a Hyper or Meta key set up in another app, such as Raycast or BetterTouchTool. This only changes how shortcuts look.")
+                    Hint("Changes how shortcuts appear in the app. Use another app to map those modifier keys to one key, often called Hyper, Meta, or Super.")
                 }
             }
             GroupDivider()

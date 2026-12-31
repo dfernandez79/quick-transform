@@ -328,8 +328,8 @@ struct ScriptAction: Codable {
   - a command with the same `id` as an earlier one gets a new one when the file is read.
 - **Secrets.** API keys go in the Keychain only, never in the JSON.
 - **Starter commands.** Written when there is no config file. Each shortcut has several commands, to show the chooser, and uses two modifiers, so it can be typed without a tool that maps a Hyper key:
-  - `⌃⌥\`: "Fix Spelling and Grammar", "Make Concise", "Translate to English" and "Summarize". They use the on-device model, so they need no API key.
-  - `⌃⌥L`: "Itemize with Dashes", "Itemize with Numbers", "Itemize with Checkboxes" and "Sort Lines Ascending". They are scripts without permissions, so they also work without Apple Intelligence.
+  - `⌃⌥\`: "Fix Spelling and Grammar", "Make Concise", "Translate to English" and "Summarize". They use the on-device model, so they need no API key. "Draw Diagram" comes last and starts disabled. It is an example of a script that combines tools: a model on OpenRouter writes D2 code, and the `d2` command draws it. It needs a key and D2, and a comment at its start explains the setup.
+  - `⌃⌥L`: "Itemize with Dashes", "Itemize with Numbers", "Itemize with Checkboxes", "Sort Lines Ascending" and "Insert Monthly Update", a snippet that goes in at the caret (§5.2). They are scripts without permissions, so they also work without Apple Intelligence.
 
 ### 7.3 Scripts
 

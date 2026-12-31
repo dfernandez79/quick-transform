@@ -92,6 +92,8 @@ All tools return promises, so use `await`. `console.log` writes to the run’s l
 
 #### Examples
 
+The starter commands include two more: **Insert Monthly Update**, a snippet with the current month, and **Draw Diagram**, which draws the selected text with an OpenRouter model and [D2](https://d2lang.com). **Draw Diagram** is disabled until you turn it on. The comment at the start of its script explains the setup.
+
 **A diagram from a description.** With "Use AI models" and "Run shell commands" on, and [Mermaid's CLI](https://github.com/mermaid-js/mermaid-cli) installed (`npm install -g @mermaid-js/mermaid-cli`):
 
 ```js

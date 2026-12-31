@@ -10,8 +10,9 @@ struct ConfigTests {
         let decoded = try codec.decode(data)
         #expect(decoded == .starter)
         #expect(decoded.commands.map(\.name) == [
-            "Fix Spelling and Grammar", "Make Concise", "Translate to English", "Summarize",
+            "Fix Spelling and Grammar", "Make Concise", "Translate to English", "Summarize", "Draw Diagram",
             "Itemize with Dashes", "Itemize with Numbers", "Itemize with Checkboxes", "Sort Lines Ascending",
+            "Insert Monthly Update",
         ])
     }
 

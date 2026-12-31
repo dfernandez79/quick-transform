@@ -93,7 +93,7 @@ export default function (input) {
 }
 ```
 
-It can use more than the selection, but only what you turn on in **Behavior**. Everything there is off in a new script. The **?** button below the script shows the full signatures.
+It can use more than the selection, but only what you turn on in **Behavior**. Everything there is off in a new script. The **?** button below the script shows all of it, with examples.
 
 | Switch               | Gives the script                                                                                                                                                                                                                                   |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

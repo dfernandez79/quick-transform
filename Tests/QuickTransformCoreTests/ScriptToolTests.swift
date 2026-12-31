@@ -293,21 +293,35 @@ struct ScriptToolsTests {
 
 @Suite("Quick reference")
 struct ScriptReferenceTests {
-    func signatures(_ permission: Permission?) -> String {
-        ScriptReference.sections.filter { $0.permission == permission }.flatMap(\.entries).map(\.signature).joined(separator: "\n")
-    }
+    let entries = ScriptReference.sections.flatMap(\.entries)
 
     @Test(arguments: Permission.allCases) func hasEveryName(of permission: Permission) {
-        let text = signatures(permission)
-        #expect(Set(text.matches(of: /(?:input|tools)\.\w+/).map { String($0.output) }) == Set(permission.names))
+        let names = entries.filter { $0.permission == permission }.map { String($0.signature.prefix { $0 != ":" }) }
+        #expect(names == permission.names)
     }
 
-    @Test func hasEveryOption() {
-        for (permission, tool, options) in [(Permission.models, "generateText", ScriptTools.modelOptions),
-                                            (.network, "fetch", ScriptTools.fetchOptions), (.shell, "shell", ScriptTools.shellOptions)] {
-            let entry = ScriptReference.sections.first { $0.permission == permission }?.entries.first { $0.signature.hasPrefix("tools.\(tool)(") }
-            let listed = entry?.signature.matches(of: /\n  (\w+)\??:/).map { String($0.output.1) } ?? []
-            #expect(Set(listed) == options, "\(tool)")
+    @Test func hasEveryOption() throws {
+        for (tool, options) in [("generateText", ScriptTools.modelOptions), ("fetch", ScriptTools.fetchOptions),
+                                ("shell", ScriptTools.shellOptions)] {
+            let entry = try #require(entries.first { $0.signature == "tools.\(tool)" })
+            // In the example, or named in a note.
+            let inExample = (entry.example ?? "").matches(of: /\n  (\w+):/).map { String($0.output.1) }
+            let inNotes = entry.notes.joined(separator: "\n").matches(of: /`(\w+)(?:: [^`]*)?`/).map { String($0.output.1) }
+            #expect(options.isSubset(of: inExample + inNotes), "\(tool)")
+            #expect(Set(inExample).isSubset(of: options), "\(tool)")
+        }
+    }
+
+    /// An example that is copied should load, and use only what its label says.
+    @Test func examplesWork() async {
+        for script in ScriptReference.sections.compactMap(\.example) {
+            #expect(await ScriptEngine.check(script) == nil)
+        }
+        for entry in entries {
+            guard let example = entry.example else { continue }
+            let code = "export default async function (input, tools) {\n\(example)\n}"
+            #expect(await ScriptEngine.check(code) == nil, "\(entry.signature)")
+            #expect(ScriptSyntax.usedPermissions(code) == Set([entry.permission].compactMap(\.self)), "\(entry.signature)")
         }
     }
 
@@ -315,6 +329,7 @@ struct ScriptReferenceTests {
     @Test func titlesAndSignaturesAreUnique() {
         #expect(Set(ScriptReference.sections.map(\.title)).count == ScriptReference.sections.count)
         for section in ScriptReference.sections { #expect(Set(section.entries.map(\.signature)).count == section.entries.count) }
+        for entry in entries { #expect(Set(entry.notes).count == entry.notes.count) }
     }
 }
 

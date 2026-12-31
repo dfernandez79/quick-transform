@@ -280,6 +280,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
     weak var model: AppModel?
     private var commandsPanel: CommandsPanelController?
     private var editCommandsWindow: NSWindow?
+    private var scriptReference: ScriptReferencePanel?
     private var settingsWindow: NSWindow?
     private var logWindow: NSWindow?
     private var reviewWindow: NSWindow?
@@ -287,11 +288,12 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private var aboutWindow: NSWindow?
     private var onboardingState = OnboardingState()
     let logSelection = LogSelection()
+    let scriptReferenceState = ScriptReferenceState()
     /// Where closed windows were.
     private var frames: [Kind: NSRect] = [:]
     private var settingsPage = SettingsPage.general
 
-    private enum Kind { case editCommands, settings, log }
+    private enum Kind { case editCommands, scriptReference, settings, log }
 
     func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
@@ -302,6 +304,10 @@ final class WindowManager: NSObject, NSWindowDelegate {
             frames[.editCommands] = window.frame
             editCommandsWindow = nil
             model?.recordingShortcut = false // or the shortcuts would stay off
+            scriptReference?.close()
+        case scriptReference:
+            frames[.scriptReference] = window.frame
+            scriptReference = nil
         case settingsWindow:
             frames[.settings] = window.frame
             if let tabs = window.contentViewController as? SettingsTabController,
@@ -351,6 +357,18 @@ final class WindowManager: NSObject, NSWindowDelegate {
             restoreFrame(.editCommands, of: editCommandsWindow)
         }
         present(editCommandsWindow)
+    }
+
+    /// The tool window of the script editor. It closes with Edit Commands.
+    func toggleScriptReference() {
+        if let scriptReference { return scriptReference.close() }
+        guard let editCommandsWindow else { return }
+        let panel = ScriptReferencePanel(state: scriptReferenceState)
+        panel.delegate = self
+        panel.place(beside: editCommandsWindow)
+        restoreFrame(.scriptReference, of: panel)
+        scriptReference = panel
+        panel.orderFront(nil)
     }
 
     func showSettings(_ page: SettingsPage? = nil) {

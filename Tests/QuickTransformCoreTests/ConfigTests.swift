@@ -9,7 +9,11 @@ struct ConfigTests {
         let data = try codec.encode(.starter)
         let decoded = try codec.decode(data)
         #expect(decoded == .starter)
-        #expect(decoded.commands.map(\.name) == ["Fix grammar", "Summarize", "Make concise", "Translate to English"])
+        #expect(decoded.commands.map(\.name) == [
+            "Fix Spelling and Grammar", "Make Concise", "Translate to English", "Summarize", "Draw Diagram",
+            "Itemize with Dashes", "Itemize with Numbers", "Itemize with Checkboxes", "Sort Lines Ascending",
+            "Insert Monthly Update",
+        ])
     }
 
     @Test func encodedShapeIsHandEditable() throws {
@@ -98,7 +102,7 @@ struct ConfigTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let file = ConfigFile(url: dir.appendingPathComponent("config.json"))
         let seeded = try file.loadOrSeed()
-        #expect(seeded.commands.count == 4)
+        #expect(seeded == .starter)
         var edited = seeded
         edited.commands[0].name = "Edited"
         try file.save(edited)

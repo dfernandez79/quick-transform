@@ -24,8 +24,10 @@ final class ConfigStore {
     init(file: ConfigFile = .default, local: LocalState) {
         self.file = file
         self.local = local
+        let isNew = !FileManager.default.fileExists(atPath: file.url.path)
         do {
             config = try file.loadOrSeed()
+            if isNew { local.approvals.approveStarterCommands() }
             lastWritten = try? Data(contentsOf: file.url)
         } catch {
             config = .starter

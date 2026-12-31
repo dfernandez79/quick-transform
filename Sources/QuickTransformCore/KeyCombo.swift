@@ -41,7 +41,7 @@ public struct KeyCombo: Hashable, Sendable, Codable {
         self.key = key
     }
 
-    /// `⌃⌥⇧⌘\`, the default shortcut from the design. 42 is kVK_ANSI_Backslash.
+    /// `⌃⌥⇧⌘\`. The starter commands have their own shortcuts. 42 is kVK_ANSI_Backslash.
     public static let defaultHyperBackslash = KeyCombo(keyCode: 42, modifiers: .hyper, key: "\\")
 
     public var displayString: String {

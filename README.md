@@ -66,7 +66,7 @@ A minimal config file with one command:
       "name": "Shout",
       "shortcut": {
         "keyCode": 42,
-        "modifiers": ["control", "option", "shift", "command"],
+        "modifiers": ["control", "option"],
         "key": "\\"
       },
       "action": {
@@ -113,6 +113,8 @@ All tools return promises, so use `await`. `console.log` writes to the run’s l
 
 #### Examples
 
+The starter commands include two more: **Insert Monthly Update**, a snippet with the current month, and **Draw Diagram**, which draws the selected text with an OpenRouter model and [D2](https://d2lang.com). **Draw Diagram** is disabled until you turn it on. The comment at the start of its script explains the setup.
+
 **A diagram from a description.** With "Use AI models" and "Run shell commands" on, and [Mermaid's CLI](https://github.com/mermaid-js/mermaid-cli) installed (`npm install -g @mermaid-js/mermaid-cli`):
 
 ```js
@@ -146,7 +148,7 @@ export default () => "Kind regards,\nThe support team";
 
 The script runs with an empty `input.selection`, and the text goes in where the caret is. If text is selected, it is replaced. In `config.json` the setting is `"emptySelection": "insert"`, next to `action`.
 
-**Approval.** Each Mac approves the scripts it runs. A script you write in the app is approved. One that arrives in `config.json`, or changes there, doesn't run until you review and allow it. The approval covers that exact script, its switches, its hosts and its "When nothing is selected" setting.
+**Approval.** Each Mac approves the scripts it runs. A script you write in the app is approved. So are the starter scripts, on the Mac where the app created `config.json`. One that arrives in `config.json`, or changes there, doesn't run until you review and allow it. The approval covers that exact script, its switches, its hosts and its "When nothing is selected" setting.
 
 In `config.json` a script is a list of lines (one string works too):
 

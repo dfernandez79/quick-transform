@@ -37,14 +37,14 @@ Commands are triggered by global shortcuts. Several commands can share one short
 
 ### 3.1 Single command on a shortcut
 
-1. The user selects text in any app and presses `⌃⌥⇧⌘\`.
+1. The user selects text in any app and presses `⌃⌥\`.
 2. The selection is captured right away.
 3. A pill appears ("Fix grammar…" with a spinner and an elapsed-time counter).
 4. When the result arrives, the selection is replaced. The pill shows ✓ briefly and fades out.
 
 ### 3.2 Several commands on one shortcut
 
-1. The user presses `⌃⌥⇧⌘\`. The selection is captured first, then the chooser appears near the text caret (or the mouse, if the caret position is unknown):
+1. The user presses `⌃⌥\`. The selection is captured first, then the chooser appears near the text caret (or the mouse, if the caret position is unknown):
 
    ```
    ┌──────────────────────────┐
@@ -59,8 +59,8 @@ Commands are triggered by global shortcuts. Several commands can share one short
    - `↑` / `↓` then `Return` runs the highlighted command.
    - `Esc`, or a click outside the chooser, cancels.
    - A mouse click on a row runs that command.
-3. **Fast path:** if a digit arrives within about 150 ms of the shortcut, the chooser is never drawn. `⌃⌥⇧⌘\` then `2` feels like a single chord.
-4. The digit is accepted whether or not the modifiers are still held. `⌃⌥⇧⌘\` followed by `⌃⌥⇧⌘2` works, and so does releasing the modifiers before pressing `2`.
+3. **Fast path:** if a digit arrives within about 150 ms of the shortcut, the chooser is never drawn. `⌃⌥\` then `2` feels like a single chord.
+4. The digit is accepted whether or not the modifiers are still held. `⌃⌥\` followed by `⌃⌥2` works, and so does releasing the modifiers before pressing `2`.
 
 ### 3.3 Feedback pill
 
@@ -330,7 +330,9 @@ struct ScriptAction: Codable {
   - the file is watched, and the app reloads it when it changes;
   - a command with the same `id` as an earlier one gets a new one when the file is read.
 - **Secrets.** API keys go in the Keychain only, never in the JSON.
-- **Starter commands.** The app ships with "Fix grammar", "Summarize", "Make concise", and "Translate to English".
+- **Starter commands.** Written when there is no config file. Each shortcut has several commands, to show the chooser, and uses two modifiers, so it can be typed without a tool that maps a Hyper key:
+  - `⌃⌥\`: "Fix Spelling and Grammar", "Make Concise", "Translate to English" and "Summarize". They use the on-device model, so they need no API key. "Draw Diagram" comes last and starts disabled. It is an example of a script that combines tools: a model on OpenRouter writes D2 code, and the `d2` command draws it. It needs a key and D2, and a comment at its start explains the setup.
+  - `⌃⌥L`: "Itemize with Dashes", "Itemize with Numbers", "Itemize with Checkboxes", "Sort Lines Ascending" and "Insert Monthly Update", a snippet that goes in at the caret (§5.2). They are scripts without permissions, so they also work without Apple Intelligence.
 
 ### 7.3 Scripts
 
@@ -397,6 +399,7 @@ export default async function (input, tools) {
 **Approval.** config.json says which permissions a script asks for. Each Mac approves the exact script, permissions, hosts and "When nothing is selected" setting, which can give the script the clipboard. It keeps that in `LocalState` ([ADR 2](adr/0002-approve-scripts-per-mac.md)).
 
 - A command created in the app starts approved, and editing it in the app keeps it approved.
+- The starter scripts (§7.2) are approved when the app writes them to a new config.json, from the app's own copy and not from the file.
 - A script that arrived or changed outside the app doesn't run. The pill says it needs approval, and **Review** shows what it asks for, what it gets when nothing is selected, what is new, and the code. It also warns about invisible characters and unusual line breaks. When the script was started by another one, the pill is the same, and **Review** opens the one that needs approval.
 - While a script waits for approval, editing it doesn't approve it. The "Transform with" menu is off until then: switching to a prompt and back would look like writing the script here.
 

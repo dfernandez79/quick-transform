@@ -85,9 +85,12 @@ The pill never activates Quick Transform, so it never steals focus or the select
 The menu-bar icon reflects the current state: idle, or running with an activity indicator. Its menu contains:
 
 - Show Commands, which opens the commands panel (§3.5), and Edit Commands (§3.6).
-- Copy Last Result, and Recent Runs…, which opens the log.
+- Copy Last Result.
 - Settings… and About Quick Transform. The About window has the version and a button that opens GitHub's form for a new issue, with only the versions of the app and macOS filled in. Issues are public, so nothing about commands or runs goes there.
-- Debug, with a switch that pauses the shortcuts, read and write overrides for this Mac, a fake provider, and the welcome window. It only appears when the menu is opened with `⌥` held, in release builds too.
+- Only when the menu is opened with `⌥` held, in release builds too:
+  - Run Log…, which opens the log (§11).
+  - Pause Shortcuts, a switch.
+  - Debug, with read and write overrides for this Mac, a fake provider, and the welcome window.
 - Quit Quick Transform.
 
 Above them, only when they apply: Grant Accessibility Access… and Cancel Run.

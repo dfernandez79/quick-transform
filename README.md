@@ -17,15 +17,15 @@
 
 ## How it works
 
-1. **Select text** in any app.
-2. **Press a shortcut.** If several commands share it, pick one from the list with a number, the arrow keys or a click.
-3. **Get the result.** It replaces the selection or goes to the clipboard, and a small indicator shows the progress.
+1. **Select text**
+2. **Press a shortcut.** When multiple commands share a shortcut, the app displays a list: select the command with a number, the arrow keys, or a click.
+3. **Get the result.** It replaces the selection or places it in the clipboard.
 
-Quick Transform lives in the menu bar and, by design, does one thing. A command is either a prompt for an AI model (Apple Intelligence on your Mac, OpenRouter, OpenAI or a compatible server) or a script in JavaScript.
+Commands are either a prompt for an AI model (Apple Intelligence on your Mac, OpenRouter, OpenAI, or a compatible server) or a JavaScript script.
 
-### Why not Services or Shortcuts?
+### Why not macOS Shortcuts?
 
-While macOS Services and Shortcuts can do the same, they don’t perform as well in practice: global shortcuts stop working for no apparent reason, the Services menu option is sometimes unavailable, and shortcut execution provides no feedback. Quick Transform solves those issues.
+While macOS Services and Shortcuts can do the same, they don’t perform as well in practice: global shortcuts stop working for no apparent reason, the Services menu option is sometimes unavailable, and shortcut execution provides no feedback. Quick Transform addresses those issues.
 
 ## Install
 

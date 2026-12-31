@@ -6,6 +6,7 @@ struct ScriptEditor: View {
     @Binding var script: ScriptAction
     /// Why the engine can't load the script, if it can't.
     let error: ScriptError?
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -15,9 +16,15 @@ struct ScriptEditor: View {
                 Label(error.localizedDescription, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange).textSelection(.enabled)
             }
-            Text("Can use: \(available)")
-                .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Text("Can use: \(available)")
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                HelpLink { model.windows.toggleScriptReference() }
+                    .help("JavaScript quick reference")
+                    .accessibilityLabel("JavaScript quick reference")
+            }
         }
     }
 

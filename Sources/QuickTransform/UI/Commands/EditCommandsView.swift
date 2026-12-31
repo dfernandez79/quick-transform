@@ -33,10 +33,16 @@ struct EditCommandsView: View {
         }
         .frame(minWidth: 760, minHeight: 480)
         .environment(\.mutedKeycaps, true)
+        .onChange(of: selectedPermissions, initial: true) { _, new in model.windows.scriptReferenceState.permissions = new }
         // The arrow keys work right away. defaultFocus has no effect on a list
         // inside NavigationSplitView.
         .task { listFocused = true }
         .onAppear { if selection == nil { selection = CommandGroups.sections(model.store.commands).first?.commands.first?.id } }
+    }
+
+    /// For the quick reference. Nil if the command isn't a script.
+    private var selectedPermissions: Set<Permission>? {
+        model.store.commands.first { $0.id == selection }?.action.script?.permissions
     }
 
     private var sidebar: some View {
